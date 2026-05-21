@@ -1,0 +1,8 @@
+{
+  "name": "Internship Tracker Form",
+  "description": "Student internship weekly/bi-weekly updates tracker for School of Business.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
