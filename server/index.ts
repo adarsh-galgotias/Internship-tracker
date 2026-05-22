@@ -1,0 +1,230 @@
+import express from 'express';
+import path from 'path';
+import { createServer as createViteServer } from 'vite';
+import helmet from 'helmet';
+import cors from 'cors';
+import { google } from 'googleapis';
+import { JWT } from 'google-auth-library';
+import * as dotenv from 'dotenv';
+dotenv.config();
+
+// Ensure sensitive environment variables are loaded
+const SENSITIVE_KEYS = ['GOOGLE_SERVICE_ACCOUNT_EMAIL', 'GOOGLE_PRIVATE_KEY', 'GOOGLE_SHEET_ID', 'JWT_SECRET'];
+for (const key of SENSITIVE_KEYS) {
+  if (process.env[`VITE_${key}`]) {
+    console.error(`SECURITY WARNING: ${key} is prefixed with VITE_ and will be exposed to the client bundle! Remove the VITE_ prefix immediately.`);
+    process.exit(1);
+  }
+}
+
+import { initializeSheets, isGoogleSheetsConfigured } from './services/sheets.service';
+import { apiLimiter } from './middleware/rateLimit';
+import authRoutes from './routes/auth.routes';
+import studentRoutes from './routes/student.routes';
+import adminRoutes from './routes/admin.routes';
+import facultyRoutes from './routes/faculty.routes';
+import managerRoutes from './routes/manager.routes';
+
+async function startServer() {
+  const app = express();
+  const PORT = parseInt(process.env.PORT || '3000');
+
+  // Trust proxy for rate limiting correctness behind reverse proxies
+  app.set('trust proxy', 1);
+
+  // 1. Basic security headers via helmet
+  app.use(
+    helmet({
+      contentSecurityPolicy:
+        process.env.NODE_ENV === 'production'
+          ? undefined
+          : false
+    })
+  );
+
+  // 2. CORS setup
+  const allowedOrigins = process.env.APP_URL ? [process.env.APP_URL] : ['http://localhost:5173', 'http://localhost:3000'];
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        if (!origin || allowedOrigins.indexOf(origin) !== -1 || process.env.NODE_ENV !== 'production') {
+          callback(null, true);
+        } else {
+          callback(new Error('Not allowed by CORS'));
+        }
+      },
+      credentials: true
+    })
+  );
+
+  // 3. Request body parsing
+  app.use(express.json({ limit: '10mb' }));
+
+  // 4. Rate limiting for all API routes
+  app.use('/api', apiLimiter);
+
+  // 5. Auth / reset password fallback check
+  const GOOGLE_SERVICE_ACCOUNT_EMAIL = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
+  const GOOGLE_PRIVATE_KEY = process.env.GOOGLE_PRIVATE_KEY;
+  function getAuthClient() {
+    if (!GOOGLE_SERVICE_ACCOUNT_EMAIL || !GOOGLE_PRIVATE_KEY) return null;
+    return new JWT({
+      email: GOOGLE_SERVICE_ACCOUNT_EMAIL,
+      key: GOOGLE_PRIVATE_KEY.split(String.raw`\n`).join('\n'),
+      scopes: [
+        'https://www.googleapis.com/auth/spreadsheets',
+        'https://www.googleapis.com/auth/drive'
+      ],
+    });
+  }
+
+  // 6. Logo gif retrieval and caching (unchanged functionality)
+  let logoCache: Buffer | null = null;
+  app.get('/api/logo.gif', async (req, res) => {
+    if (logoCache) {
+      res.setHeader('Content-Type', 'image/gif');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      return res.send(logoCache);
+    }
+
+    const fileId = '1f39sGu1bBUYtw6WDBzHPG0dH6fZmnsX7';
+
+    // Try public fetch first
+    try {
+      const url = `https://docs.google.com/uc?export=download&id=${fileId}`;
+      const response = await fetch(url);
+      if (response.ok) {
+        const arrayBuffer = await response.arrayBuffer();
+        const buffer = Buffer.from(arrayBuffer);
+        logoCache = buffer;
+        res.setHeader('Content-Type', 'image/gif');
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        return res.send(buffer);
+      }
+    } catch (err) {
+      console.warn("Public logo fetch failed. Attempting authenticated retrieval:", err);
+    }
+
+    // Try Authenticated Drive API fetch
+    try {
+      const authClient = getAuthClient();
+      if (authClient) {
+        const drive = google.drive({ version: 'v3', auth: authClient });
+        const driveRes = await drive.files.get(
+          { fileId: fileId, alt: 'media' },
+          { responseType: 'arraybuffer' }
+        );
+        const buffer = Buffer.from(driveRes.data as ArrayBuffer);
+        logoCache = buffer;
+        res.setHeader('Content-Type', 'image/gif');
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        return res.send(buffer);
+      }
+    } catch (err) {
+      console.error("Authenticated Drive API logo fetch failed:", err);
+    }
+
+    // Local fallback
+    try {
+      const localPath = path.join(process.cwd(), 'public', 'logo.gif');
+      return res.sendFile(localPath);
+    } catch (err) {
+      res.status(404).send('Logo not found');
+    }
+  });
+
+  // Health endpoint
+  app.get('/api/health', (req, res) => {
+    res.json({
+      status: 'ok',
+      sheetsConfigured: isGoogleSheetsConfigured(),
+      timestamp: new Date().toISOString()
+    });
+  });
+
+  // Mount modular route files
+  app.use('/api/auth', authRoutes);
+  app.use('/api/student', studentRoutes);
+  app.use('/api/admin', adminRoutes);
+  app.use('/api/faculty', facultyRoutes);
+  app.use('/api/manager', managerRoutes);
+
+  // Initialize sheets database schemas
+  await initializeSheets();
+
+  // Create admin account row automatically on first run if configured, or synchronize its password
+  const adminEmail = process.env.ADMIN_EMAIL;
+  if (adminEmail) {
+    try {
+      const { findUserByEmail, createUserAccount, updatePassword } = await import('./services/sheets.service');
+      const { hashPassword, comparePassword } = await import('./services/auth.service');
+      
+      const adminExists = await findUserByEmail(adminEmail);
+      const adminPassword = process.env.ADMIN_PASSWORD || 'AdminPass123!';
+      const hashed = await hashPassword(adminPassword);
+      
+      if (!adminExists) {
+        console.log(`🔑 Auto-creating default administrator account: [${adminEmail}]`);
+        await createUserAccount({
+          userId: 'ADMIN-MASTER-ID',
+          email: adminEmail,
+          passwordHash: hashed,
+          role: 'master_admin',
+          displayName: 'Portal Administrator',
+          emailVerified: true,
+          accountStatus: 'active'
+        });
+        console.log(`✅ Default administrator account created successfully. Password synchronized to: ${adminPassword}`);
+      } else {
+        // Synchronize the password if it exists but the password hash in the sheet might be different/out of sync
+        console.log(`🔑 Admin account exists, ensuring password matches environment config.`);
+        const isMatch = await comparePassword(adminPassword, adminExists.passwordHash);
+        if (!isMatch) {
+          console.log(`🔄 Updating admin password hash in Google Sheets to match environment password...`);
+          await updatePassword(adminExists.userId, hashed);
+          console.log(`✅ Admin password hash updated successfully!`);
+        } else {
+          console.log(`✅ Admin password hash in Google Sheets is already in sync.`);
+        }
+
+        // Dynamic seed upgrade if the role is not 'master_admin'
+        if (adminExists.role !== 'master_admin') {
+          console.log(`🔄 Upgrading default admin role to master_admin in Google Sheets...`);
+          adminExists._row.set('Role', 'master_admin');
+          await adminExists._row.save();
+          const { clearUsersCache } = await import('./services/sheets.service');
+          clearUsersCache();
+          console.log(`✅ Default admin role upgraded to master_admin and cache cleared.`);
+        }
+      }
+    } catch (adminErr) {
+      console.error('⚠️ Failed to seed or sync default admin account:', adminErr);
+    }
+  }
+
+  // 7. Serves SPA client bundle or handles development Vite middleware
+  if (process.env.NODE_ENV !== 'production') {
+    console.log('🚀 Running in DEVELOPMENT mode. Starting Vite middleware...');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa'
+    });
+    app.use(vite.middlewares);
+  } else {
+    console.log('📦 Running in PRODUCTION mode. Serving static assets...');
+    const distPath = path.join(process.cwd(), 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`✨ Server running on http://localhost:${PORT}`);
+  });
+}
+
+startServer().catch((error) => {
+  console.error('🔴 Critical server startup failure:', error);
+  process.exit(1);
+});

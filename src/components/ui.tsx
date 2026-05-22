@@ -3,10 +3,12 @@ import React from "react";
 export function Input({
   label,
   error,
+  suffix,
   ...props
 }: React.InputHTMLAttributes<HTMLInputElement> & {
   label?: string;
   error?: string;
+  suffix?: React.ReactNode;
 }) {
   return (
     <div className="flex flex-col w-full relative">
@@ -15,10 +17,17 @@ export function Input({
           {label}
         </label>
       )}
-      <input
-        className={`w-full bg-white border ${error ? "border-red-500 rounded-b-none" : "border-gray-300 rounded-md"} px-4 py-2.5 text-sm outline-none focus:border-[#B21B1C] focus:ring-1 focus:ring-[#B21B1C] disabled:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-75 transition-all`}
-        {...props}
-      />
+      <div className="relative w-full">
+        <input
+          className={`w-full bg-white border ${error ? "border-red-500 rounded-b-none" : "border-gray-300 rounded-md"} ${suffix ? "pr-10" : "pr-4"} pl-4 py-2.5 text-sm outline-none focus:border-[#B21B1C] focus:ring-1 focus:ring-[#B21B1C] disabled:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-75 transition-all`}
+          {...props}
+        />
+        {suffix && (
+          <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center justify-center">
+            {suffix}
+          </div>
+        )}
+      </div>
       {error && (
         <span className="text-[11px] text-white bg-red-500 px-2 py-0.5 rounded-b-md absolute -bottom-5 left-0 z-10 shadow-sm">
           {error}

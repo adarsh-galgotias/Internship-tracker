@@ -1,51 +1,53 @@
 import React, { useState } from 'react';
-import { BrowserRouter, Routes, Route, Link, useNavigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Link, useNavigate, useLocation, Navigate } from 'react-router-dom';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
 import RegistrationForm from './components/RegistrationForm';
 import Dashboard from './components/Dashboard';
 import ReportForm from './components/ReportForm';
+import LoginPage from './components/LoginPage';
+import VerifyEmail from './components/VerifyEmail';
+import ForgotPassword from './components/ForgotPassword';
+import ResetPassword from './components/ResetPassword';
 
 const LOGO_URL = "/api/logo.gif";
 
+// A wrapper to protect pages that require active auth sessions
+function ProtectedRoute({ children, allowedRoles }: { children: React.ReactNode; allowedRoles?: string[] }) {
+  const { user, isLoading } = useAuth();
+  const location = useLocation();
+
+  if (isLoading) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4">
+        <svg className="animate-spin h-8 w-8 text-[#B21B1C]" fill="none" viewBox="0 0 24 24">
+          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+        </svg>
+        <p className="text-sm font-semibold text-gray-500">Loading secure session...</p>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  if (allowedRoles && !allowedRoles.includes(user.role)) {
+    return <Navigate to="/" replace />;
+  }
+
+  return <>{children}</>;
+}
+
 function Home() {
   const navigate = useNavigate();
-  const location = useLocation();
-  const [showLogin, setShowLogin] = useState(false);
-  const [showAlreadySubmittedModal, setShowAlreadySubmittedModal] = useState(false);
-  const [email, setEmail] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const { user } = useAuth();
 
-  React.useEffect(() => {
-    if (location.state && (location.state as any).alreadySubmitted) {
-      setShowAlreadySubmittedModal(true);
-      // Clean up search history state so it doesn't trigger on simple page refreshes
-      window.history.replaceState({}, document.title);
-    }
-  }, [location.state]);
-
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email) return;
-    setLoading(true);
-    setError('');
-    
-    try {
-      const res = await fetch(`/api/student?email=${encodeURIComponent(email)}`);
-      const data = await res.json();
-      if (data.student) {
-        localStorage.setItem('currentStudentId', data.student.id);
-        localStorage.setItem('students', JSON.stringify([data.student]));
-        if (data.reports) {
-          localStorage.setItem('reports', JSON.stringify(data.reports));
-        }
-        navigate('/dashboard');
-      } else {
-        setError('No student found with this email. Please register first.');
-      }
-    } catch (err) {
-      setError('Failed to fetch data.');
-    } finally {
-      setLoading(false);
+  const handleAccessReport = () => {
+    if (user) {
+      navigate('/dashboard');
+    } else {
+      navigate('/login');
     }
   };
 
@@ -58,87 +60,34 @@ function Home() {
       
       <div className="flex flex-col gap-6 w-full max-w-sm mx-auto">
         <div className="flex flex-col gap-4 w-full">
-          <button 
-            onClick={() => navigate('/register')}
-            className="w-full px-8 py-3.5 bg-[#B21B1C] outline-none text-white text-sm font-bold shadow-md hover:bg-[#8F1215] transition-colors rounded-md"
-          >
-            Start Part I (Registration)
-          </button>
-          <button 
-            onClick={() => setShowLogin(true)}
-            className="w-full px-8 py-3.5 bg-white border border-gray-300 text-gray-800 text-sm font-bold hover:bg-gray-50 transition-colors shadow-sm rounded-md"
-          >
-            Access your Report
-          </button>
+          {!user ? (
+            <>
+              <button 
+                onClick={() => navigate('/register')}
+                className="w-full px-8 py-3.5 bg-[#B21B1C] outline-none text-white text-sm font-bold shadow-md hover:bg-[#8F1215] transition-colors rounded-md cursor-pointer"
+              >
+                Start Part I (Registration)
+              </button>
+              <button 
+                onClick={handleAccessReport}
+                className="w-full px-8 py-3.5 bg-white border border-gray-300 text-gray-800 text-sm font-bold hover:bg-gray-50 transition-colors shadow-sm rounded-md cursor-pointer"
+              >
+                Access your Report (Sign In)
+              </button>
+            </>
+          ) : (
+            <button 
+              onClick={() => navigate('/dashboard')}
+              className="w-full px-8 py-3.5 bg-[#B21B1C] text-white text-sm font-bold shadow-md hover:bg-[#8F1215] transition-colors rounded-md cursor-pointer"
+            >
+              Go to your Dashboard
+            </button>
+          )}
         </div>
         <p className="text-xs font-semibold text-gray-600 bg-gray-50 p-4 rounded-md border border-gray-200">
-          * Students who have submitted Part 1 earlier are not required to submit again and can access their report by clicking on the Access your Report button.
+          * Students who have registered must verify their email and sign in to submit report logs and track faculty verification progress.
         </p>
       </div>
-
-      {/* Already Registered / Submitted Alert Popup */}
-      {showAlreadySubmittedModal && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white p-8 sm:p-10 max-w-md border border-gray-300 rounded-md shadow-xl text-center animate-in fade-in zoom-in duration-200">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#B21B1C]/10 mb-4 scale-110">
-              <svg className="h-8 w-8 text-[#B21B1C]" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 11.517 1.285l-.041.02a.75.75 0 01-.517-1.285zM12 21a9 9 0 100-18 9 9 0 000 18z" />
-              </svg>
-            </div>
-            <h3 className="text-xl font-bold mb-3 text-gray-900">Already Registered!</h3>
-            <p className="text-sm text-gray-600 mb-6 leading-relaxed">
-              You have already registered for this program. You can check your dashboard and record reports by clicking the <span className="font-semibold text-[#B21B1C]">"Access your Report"</span> button.
-            </p>
-            <div className="flex gap-4 justify-center">
-              <button 
-                onClick={() => {
-                  setShowAlreadySubmittedModal(false);
-                  setShowLogin(true);
-                }} 
-                className="px-6 py-2.5 bg-[#B21B1C] text-white text-sm font-bold hover:bg-[#8F1215] rounded-md flex-1 transition-all shadow-sm"
-              >
-                Access your Report
-              </button>
-              <button 
-                onClick={() => setShowAlreadySubmittedModal(false)}
-                className="px-4 py-2.5 bg-gray-100 border border-gray-300 text-gray-700 text-sm font-bold hover:bg-gray-200 rounded-md flex-1 transition-all"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {showLogin && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white p-8 sm:p-10 max-w-md border border-gray-300 w-full rounded-md shadow-xl animate-in fade-in zoom-in duration-200 text-left">
-            <h3 className="text-xl font-bold mb-4 text-gray-900">Access your Report</h3>
-            <p className="text-sm text-gray-500 mb-6 leading-relaxed">
-              Enter the email address you used to register.
-            </p>
-            <form onSubmit={handleLogin} className="space-y-4">
-              <div>
-                <input 
-                  type="email" 
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="student@university.edu"
-                  className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-md text-sm focus:outline-none focus:border-[#B21B1C] transition-colors"
-                  required
-                />
-              </div>
-              {error && <p className="text-xs text-[#B21B1C] font-semibold">{error}</p>}
-              <div className="flex gap-4 pt-4">
-                <button type="button" onClick={() => setShowLogin(false)} className="px-6 py-2.5 bg-gray-100 border border-gray-300 text-gray-700 text-sm font-bold hover:bg-gray-200 rounded-md flex-1 transition-colors">Cancel</button>
-                <button type="submit" disabled={loading} className="px-6 py-2.5 bg-[#B21B1C] text-white text-sm font-bold hover:bg-[#8F1215] rounded-md flex-1 disabled:opacity-50 transition-colors shadow-sm">
-                  {loading ? 'Loading...' : 'Go'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -146,19 +95,31 @@ function Home() {
 function Layout() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { user, logout } = useAuth();
   const isHome = location.pathname === '/';
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login');
+  };
 
   return (
     <div className="min-h-screen bg-gray-100 flex flex-col font-sans selection:bg-red-100">
       <header className="w-full shrink-0 sticky top-0 shadow-lg z-50 flex flex-col bg-[#202020]">
-        {/* Dark Bar */}
-        <div className="py-2.5 px-4 sm:px-8 w-full">
+        {/* Navigation Bar */}
+        <div className="py-2 px-4 sm:px-8 w-full">
            <div className="max-w-6xl w-full mx-auto flex items-center justify-between">
-             <div className="flex-1 flex items-center justify-start gap-2 sm:gap-4 overflow-hidden shrink border-r border-[#ffffff20] pr-4">
+             {/* Left side: Logo + Back button + Title */}
+             <div className="flex items-center gap-3 sm:gap-4 overflow-hidden min-w-0">
+                {/* Logo — always visible, prominent */}
+                <Link to="/" className="shrink-0 flex items-center justify-center bg-white rounded-md shadow-md px-4 py-1.5 hover:bg-gray-50 transition-colors">
+                   <img src={LOGO_URL} alt="Galgotias Logo" className="h-12 sm:h-15 w-auto object-contain" />
+                </Link>
+
                {!isHome && (
                   <button 
                     onClick={() => navigate(-1)} 
-                    className="p-1 sm:p-2 text-white hover:bg-white/10 rounded-md transition-colors flex items-center justify-center -ml-1 sm:-ml-2 shrink-0" 
+                    className="p-1 sm:p-2 text-white hover:bg-white/10 rounded-md transition-colors flex items-center justify-center shrink-0 cursor-pointer" 
                     title="Go Back"
                   >
                     <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6"/></svg>
@@ -169,22 +130,63 @@ function Layout() {
                </Link>
              </div>
              
-             <div className="flex justify-center items-center h-12 sm:h-14 shrink-0 bg-white px-2 py-1 rounded-md ml-4 shadow-md max-w-[120px] sm:max-w-[160px] overflow-hidden">
-                <Link to="/" className="h-full flex items-center justify-center">
-                   <img src={LOGO_URL} alt="Galgotias Logo" className="h-full w-auto max-h-10 sm:max-h-12 object-contain" />
-                </Link>
+             {/* Right side: User info + Auth button */}
+             <div className="flex items-center gap-3 sm:gap-4 shrink-0 ml-4">
+               {user && (
+                 <div className="hidden md:flex flex-col text-right">
+                   <span className="text-xs text-gray-400 font-semibold">Logged in as</span>
+                   <span className="text-sm text-white font-bold max-w-[150px] truncate">{user.name}</span>
+                 </div>
+               )}
+
+               {user ? (
+                 <button
+                   onClick={handleLogout}
+                   className="px-3.5 py-1.5 bg-transparent border border-gray-400 text-white hover:bg-white/10 text-xs font-semibold rounded-md transition-colors cursor-pointer"
+                 >
+                   Logout
+                 </button>
+               ) : (
+                 location.pathname !== '/login' && (
+                   <Link to="/login">
+                     <button className="px-4 py-1.5 bg-[#B21B1C] text-white hover:bg-[#8F1215] text-xs font-bold rounded-md transition-colors shadow-sm cursor-pointer">
+                       Sign In
+                     </button>
+                   </Link>
+                 )
+               )}
              </div>
            </div>
         </div>
       </header>
 
       <main className="flex-1 w-full flex flex-col p-4 sm:p-8">
-        <div className="max-w-6xl w-full mx-auto bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden flex-1">
+        <div className="max-w-6xl w-full mx-auto bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden flex-1 flex flex-col">
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/register" element={<RegistrationForm />} />
-            <Route path="/dashboard" element={<Dashboard />} />
-            <Route path="/report/:studentId/:reportNumber" element={<ReportForm />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/verify-email" element={<VerifyEmail />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
+            
+            {/* Protected student & admin pages */}
+            <Route 
+              path="/dashboard" 
+              element={
+                <ProtectedRoute>
+                  <Dashboard />
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
+              path="/report/:studentId/:reportNumber" 
+              element={
+                <ProtectedRoute>
+                  <ReportForm />
+                </ProtectedRoute>
+              } 
+            />
           </Routes>
         </div>
       </main>
@@ -195,8 +197,9 @@ function Layout() {
 export default function App() {
   return (
     <BrowserRouter>
-      <Layout />
+      <AuthProvider>
+        <Layout />
+      </AuthProvider>
     </BrowserRouter>
   );
 }
-

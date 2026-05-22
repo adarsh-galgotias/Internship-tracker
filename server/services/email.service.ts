@@ -1,0 +1,171 @@
+import nodemailer from 'nodemailer';
+import * as dotenv from 'dotenv';
+import path from 'path';
+
+// Force load env from the absolute path of the workspace root to avoid any cwd issues
+const envPath = path.resolve(process.cwd(), '.env');
+dotenv.config({ path: envPath });
+
+const APP_URL = process.env.APP_URL || 'http://localhost:3000';
+const EMAIL_FROM = process.env.EMAIL_FROM || 'GU_SOB Internship Portal <noreply.gusob@gmail.com>';
+
+function getTransporter() {
+  const EMAIL_HOST = process.env.EMAIL_HOST;
+  const EMAIL_PORT = parseInt(process.env.EMAIL_PORT || '587');
+  const EMAIL_USER = process.env.EMAIL_USER;
+  const EMAIL_PASS = process.env.EMAIL_PASS;
+
+  console.log('📧 [SMTP Debug] Transporter configuration evaluation:', {
+    cwd: process.cwd(),
+    envPath,
+    EMAIL_HOST,
+    EMAIL_PORT,
+    EMAIL_USER: EMAIL_USER || 'undefined',
+    EMAIL_PASS: EMAIL_PASS ? '********' : 'undefined',
+    EMAIL_FROM
+  });
+
+  if (!EMAIL_HOST || !EMAIL_USER || !EMAIL_PASS) {
+    console.warn('⚠️ [SMTP Debug] Missing SMTP environment variables in process.env. getTransporter returning null.');
+    return null;
+  }
+  return nodemailer.createTransport({
+    host: EMAIL_HOST,
+    port: EMAIL_PORT,
+    secure: EMAIL_PORT === 465, // true for 465, false for others
+    auth: {
+      user: EMAIL_USER,
+      pass: EMAIL_PASS,
+    },
+  });
+}
+
+export async function sendNotification(to: string, subject: string, htmlBody: string): Promise<boolean> {
+  const transporter = getTransporter();
+  if (!transporter) {
+    console.warn(`⚠️ SMTP not configured. Skipped sending email [${subject}] to [${to}].`);
+    console.log(`--- EMAIL CONTENTS ---`);
+    console.log(`To: ${to}`);
+    console.log(`Subject: ${subject}`);
+    console.log(`Body:\n${htmlBody}`);
+    console.log(`----------------------`);
+    return false;
+  }
+
+  try {
+    await transporter.sendMail({
+      from: EMAIL_FROM,
+      to,
+      subject,
+      html: htmlBody,
+    });
+    console.log(`📧 Email [${subject}] sent successfully to [${to}]`);
+    return true;
+  } catch (error) {
+    console.error(`❌ Failed to send email [${subject}] to [${to}]:`, error);
+    return false;
+  }
+}
+
+export async function sendVerificationEmail(to: string, name: string, token: string): Promise<boolean> {
+  const verifyLink = `${APP_URL}/verify-email?token=${token}`;
+  const htmlBody = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
+      <h2 style="color: #B21B1C; text-align: center;">Verify Your Email Address</h2>
+      <p>Dear ${name},</p>
+      <p>Thank you for registering on the School of Business Internship Progress Report Portal. Please verify your email to activate your student account.</p>
+      <div style="text-align: center; margin: 30px 0;">
+        <a href="${verifyLink}" style="background-color: #B21B1C; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold; display: inline-block;">Verify Email Address</a>
+      </div>
+      <p>Or copy and paste this link into your browser:</p>
+      <p style="word-break: break-all; color: #555;"><a href="${verifyLink}">${verifyLink}</a></p>
+      <p>This verification link will expire in 24 hours.</p>
+      <hr style="border: none; border-top: 1px solid #eee; margin-top: 30px;" />
+      <p style="font-size: 12px; color: #888; text-align: center;">This is an automated message, please do not reply.</p>
+    </div>
+  `;
+  return sendNotification(to, 'Verify Your Email — Internship Portal', htmlBody);
+}
+
+export async function sendPasswordResetEmail(to: string, name: string, token: string): Promise<boolean> {
+  const resetLink = `${APP_URL}/reset-password?token=${token}`;
+  const htmlBody = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
+      <h2 style="color: #B21B1C; text-align: center;">Reset Your Password</h2>
+      <p>Dear ${name},</p>
+      <p>We received a request to reset your password for the Internship Progress Report Portal. Click the button below to set a new password:</p>
+      <div style="text-align: center; margin: 30px 0;">
+        <a href="${resetLink}" style="background-color: #B21B1C; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold; display: inline-block;">Reset Password</a>
+      </div>
+      <p>Or copy and paste this link into your browser:</p>
+      <p style="word-break: break-all; color: #555;"><a href="${resetLink}">${resetLink}</a></p>
+      <p>This reset link will expire in 1 hour.</p>
+      <p>If you did not request this, you can safely ignore this email.</p>
+      <hr style="border: none; border-top: 1px solid #eee; margin-top: 30px;" />
+      <p style="font-size: 12px; color: #888; text-align: center;">This is an automated message, please do not reply.</p>
+    </div>
+  `;
+  return sendNotification(to, 'Reset Your Password — Internship Portal', htmlBody);
+}
+
+export async function sendFacultyAccountEmail(to: string, name: string, tempPassword: string): Promise<boolean> {
+  const htmlBody = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
+      <h2 style="color: #B21B1C; text-align: center;">Faculty Account Created</h2>
+      <p>Dear Prof. ${name},</p>
+      <p>An administrator has created your Faculty Account on the School of Business Internship Progress Report Portal.</p>
+      <p>You can log in to the portal using these credentials:</p>
+      <div style="background-color: #f9f9f9; padding: 15px; border-radius: 4px; margin: 20px 0;">
+        <p style="margin: 5px 0;"><strong>Portal URL:</strong> <a href="${APP_URL}">${APP_URL}</a></p>
+        <p style="margin: 5px 0;"><strong>Username / Email:</strong> ${to}</p>
+        <p style="margin: 5px 0;"><strong>Temporary Password:</strong> <code style="font-size: 14px; background: #eee; padding: 2px 6px; border-radius: 3px;">${tempPassword}</code></p>
+      </div>
+      <p style="color: #B21B1C;"><strong>Important:</strong> Please log in and change your password immediately from your account profile settings.</p>
+      <hr style="border: none; border-top: 1px solid #eee; margin-top: 30px;" />
+      <p style="font-size: 12px; color: #888; text-align: center;">This is an automated message, please do not reply.</p>
+    </div>
+  `;
+  return sendNotification(to, 'Faculty Account Created — Internship Portal', htmlBody);
+}
+
+export async function sendAdminAccountEmail(to: string, name: string, tempPassword: string, role: string): Promise<boolean> {
+  const roleDisplay = role === 'master_admin' ? 'Master Administrator' : 'Administrator';
+  const htmlBody = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
+      <h2 style="color: #B21B1C; text-align: center;">${roleDisplay} Account Created</h2>
+      <p>Dear ${name},</p>
+      <p>An administrator has created your <strong>${roleDisplay}</strong> Account on the School of Business Internship Progress Report Portal.</p>
+      <p>You can log in to the portal using these credentials:</p>
+      <div style="background-color: #f9f9f9; padding: 15px; border-radius: 4px; margin: 20px 0;">
+        <p style="margin: 5px 0;"><strong>Portal URL:</strong> <a href="${APP_URL}">${APP_URL}</a></p>
+        <p style="margin: 5px 0;"><strong>Role:</strong> ${roleDisplay}</p>
+        <p style="margin: 5px 0;"><strong>Username / Email:</strong> ${to}</p>
+        <p style="margin: 5px 0;"><strong>Temporary Password:</strong> <code style="font-size: 14px; background: #eee; padding: 2px 6px; border-radius: 3px;">${tempPassword}</code></p>
+      </div>
+      <p style="color: #B21B1C;"><strong>Important:</strong> Please log in and change your password immediately from your account profile settings.</p>
+      <hr style="border: none; border-top: 1px solid #eee; margin-top: 30px;" />
+      <p style="font-size: 12px; color: #888; text-align: center;">This is an automated message, please do not reply.</p>
+    </div>
+  `;
+  return sendNotification(to, `${roleDisplay} Account Created — Internship Portal`, htmlBody);
+}
+
+export async function sendManagerSetupEmail(to: string, managerName: string, studentName: string, token: string): Promise<boolean> {
+  const resetLink = `${APP_URL}/reset-password?token=${token}`;
+  const htmlBody = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
+      <h2 style="color: #B21B1C; text-align: center;">Manager Portal Access Setup</h2>
+      <p>Dear ${managerName},</p>
+      <p>Your student, <strong>${studentName}</strong>, has registered their internship details on the School of Business Internship Progress Report Portal and listed you as their Reporting Manager.</p>
+      <p>To view their logs, submit periodic Task Logs, and perform Performance Reviews, please activate your account and set your password by clicking the button below:</p>
+      <div style="text-align: center; margin: 30px 0;">
+        <a href="${resetLink}" style="background-color: #B21B1C; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold; display: inline-block;">Activate Account</a>
+      </div>
+      <p>Or copy and paste this link into your browser:</p>
+      <p style="word-break: break-all; color: #555;"><a href="${resetLink}">${resetLink}</a></p>
+      <hr style="border: none; border-top: 1px solid #eee; margin-top: 30px;" />
+      <p style="font-size: 12px; color: #888; text-align: center;">This is an automated message, please do not reply.</p>
+    </div>
+  `;
+  return sendNotification(to, 'Activate Manager Account — Internship Portal', htmlBody);
+}
