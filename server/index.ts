@@ -43,19 +43,40 @@ async function startServer() {
   );
 
   // 2. CORS setup
-  const allowedOrigins = process.env.APP_URL ? [process.env.APP_URL] : ['http://localhost:5173', 'http://localhost:3000'];
-  app.use(
-    cors({
-      origin: (origin, callback) => {
-        if (!origin || allowedOrigins.indexOf(origin) !== -1 || process.env.NODE_ENV !== 'production') {
-          callback(null, true);
-        } else {
-          callback(new Error('Not allowed by CORS'));
-        }
-      },
-      credentials: true
-    })
-  );
+  const corsOptionsDelegate = (req: any, callback: any) => {
+    const origin = req.header('Origin');
+    const host = req.header('Host');
+    const corsOptions: any = { credentials: true };
+
+    const allowedOrigins = [
+      'http://localhost:5173',
+      'http://localhost:3000',
+      'http://localhost:10000'
+    ];
+    if (process.env.APP_URL) {
+      allowedOrigins.push(process.env.APP_URL);
+      if (process.env.APP_URL.endsWith('/')) {
+        allowedOrigins.push(process.env.APP_URL.slice(0, -1));
+      }
+    }
+
+    if (!origin) {
+      corsOptions.origin = true;
+    } else {
+      const isAllowedExplicitly = allowedOrigins.includes(origin);
+      const isSameOrigin = host && (origin === `https://${host}` || origin === `http://${host}`);
+      const isRenderSubdomain = origin.endsWith('.onrender.com');
+
+      if (isAllowedExplicitly || isSameOrigin || isRenderSubdomain || process.env.NODE_ENV !== 'production') {
+        corsOptions.origin = true;
+      } else {
+        console.warn(`CORS blocked origin: ${origin} (Host: ${host})`);
+        corsOptions.origin = false;
+      }
+    }
+    callback(null, corsOptions);
+  };
+  app.use(cors(corsOptionsDelegate));
 
   // 3. Request body parsing
   app.use(express.json({ limit: '10mb' }));
