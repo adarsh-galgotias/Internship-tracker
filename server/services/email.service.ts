@@ -6,14 +6,20 @@ import path from 'path';
 const envPath = path.resolve(process.cwd(), '.env');
 dotenv.config({ path: envPath });
 
-const APP_URL = process.env.APP_URL || 'http://localhost:3000';
-const EMAIL_FROM = process.env.EMAIL_FROM || 'GU_SOB Internship Portal <noreply.gusob@gmail.com>';
+// Helper to strip quotes and trim whitespaces from environment variables
+function cleanEnvValue(value: string | undefined): string {
+  if (!value) return '';
+  return value.trim().replace(/^['"]|['"]$/g, '');
+}
+
+const APP_URL = cleanEnvValue(process.env.APP_URL) || 'http://localhost:3000';
+const EMAIL_FROM = cleanEnvValue(process.env.EMAIL_FROM) || 'GU_SOB Internship Portal <noreply.gusob@gmail.com>';
 
 function getTransporter() {
-  const EMAIL_HOST = process.env.EMAIL_HOST;
-  const EMAIL_PORT = parseInt(process.env.EMAIL_PORT || '587');
-  const EMAIL_USER = process.env.EMAIL_USER;
-  const EMAIL_PASS = process.env.EMAIL_PASS;
+  const EMAIL_HOST = cleanEnvValue(process.env.EMAIL_HOST);
+  const EMAIL_PORT = parseInt(cleanEnvValue(process.env.EMAIL_PORT) || '587', 10);
+  const EMAIL_USER = cleanEnvValue(process.env.EMAIL_USER);
+  const EMAIL_PASS = cleanEnvValue(process.env.EMAIL_PASS);
 
   console.log('📧 [SMTP Debug] Transporter configuration evaluation:', {
     cwd: process.cwd(),
