@@ -1,6 +1,7 @@
 import { GoogleSpreadsheet } from 'google-spreadsheet';
 import { JWT } from 'google-auth-library';
 import { TTLCache } from '../utils/cache';
+import { writeQueue } from '../utils/writeQueue';
 
 // Read credentials lazily (NOT at module load time, because dotenv may not have run yet)
 function getEnvCredentials() {
@@ -157,7 +158,7 @@ export async function initializeSheets(): Promise<void> {
         { Setting_Key: 'Deadline_Time', Setting_Value: '23:59', Last_Updated_By: 'System', Last_Updated_At: getISTTimestamp() },
         { Setting_Key: 'Accept_After_Deadline', Setting_Value: 'No', Last_Updated_By: 'System', Last_Updated_At: getISTTimestamp() }
       ];
-      await settingsSheet.addRows(defaultSettings);
+      await writeQueue.enqueue(() => settingsSheet.addRows(defaultSettings), 'seedFormSettings');
     }
 
     // Seed default specialisations if empty
@@ -172,7 +173,7 @@ export async function initializeSheets(): Promise<void> {
         { Name: 'Finance', Description: 'Corporate finance, investment banking', Created_At: getISTTimestamp() },
         { Name: 'Sales', Description: 'Business development and sales engineering', Created_At: getISTTimestamp() }
       ];
-      await specSheet.addRows(defaultSpecs);
+      await writeQueue.enqueue(() => specSheet.addRows(defaultSpecs), 'seedSpecialisations');
     }
 
     console.log('✅ Google Sheets initialized successfully.');
@@ -236,7 +237,7 @@ export async function createUserAccount(data: {
     Created_At: getISTTimestamp()
   };
 
-  await sheet.addRow(newRow);
+  await writeQueue.enqueue(() => sheet.addRow(newRow), 'createUserAccount');
   usersCache.delete(data.email.toLowerCase().trim());
 }
 
@@ -244,7 +245,7 @@ export async function updateUserLogin(email: string): Promise<void> {
   const user = await findUserByEmail(email);
   if (user && user._row) {
     user._row.set('Last_Login', getISTTimestamp());
-    await user._row.save();
+    await writeQueue.enqueue(() => user._row.save(), 'updateUserLogin');
     usersCache.delete(email.toLowerCase().trim());
   }
 }
@@ -256,7 +257,7 @@ export async function updatePassword(userId: string, newHash: string): Promise<v
   const row = rows.find(r => r.get('User_ID') === userId);
   if (row) {
     row.set('Password_Hash', newHash);
-    await row.save();
+    await writeQueue.enqueue(() => row.save(), 'updatePassword');
     usersCache.clear(); // Clear all user cache
   } else {
     throw new Error('User not found to update password.');
@@ -271,7 +272,7 @@ export async function markEmailVerified(userId: string): Promise<void> {
   if (row) {
     row.set('Email_Verified', 'TRUE');
     row.set('Account_Status', 'active');
-    await row.save();
+    await writeQueue.enqueue(() => row.save(), 'markEmailVerified');
     usersCache.clear();
   }
 }
@@ -357,7 +358,7 @@ export async function createStudent(data: any): Promise<void> {
     Updated_At: getISTTimestamp()
   };
 
-  await sheet.addRow(newRow);
+  await writeQueue.enqueue(() => sheet.addRow(newRow), 'createStudent');
   studentsCache.delete(data.email.toLowerCase().trim());
 }
 
@@ -369,7 +370,7 @@ export async function updateStudentField(studentId: string, field: string, value
   if (row) {
     row.set(field, value);
     row.set('Updated_At', getISTTimestamp());
-    await row.save();
+    await writeQueue.enqueue(() => row.save(), 'updateStudentField');
     studentsCache.clear(); // Invalidate
   }
 }
@@ -379,7 +380,7 @@ export async function updateStudentField(studentId: string, field: string, value
 export async function createManagerDetails(data: any): Promise<void> {
   const doc = await getDoc();
   const sheet = doc.sheetsByTitle['Manager_Details'];
-  await sheet.addRow({
+  await writeQueue.enqueue(() => sheet.addRow({
     Student_ID: data.studentId,
     Manager_Name: data.managerName || '',
     Manager_Designation: data.managerDesignation || '',
@@ -388,7 +389,7 @@ export async function createManagerDetails(data: any): Promise<void> {
     Details_Provided: data.detailsProvided ? 'TRUE' : 'FALSE',
     Updated_By: data.updatedBy || 'Student',
     Updated_At: getISTTimestamp()
-  });
+  }), 'createManagerDetails');
 }
 
 export async function findManagerDetails(studentId: string): Promise<any | null> {
@@ -414,13 +415,13 @@ export async function findManagerDetails(studentId: string): Promise<any | null>
 export async function createHRDetails(data: any): Promise<void> {
   const doc = await getDoc();
   const sheet = doc.sheetsByTitle['HR_Details'];
-  await sheet.addRow({
+  await writeQueue.enqueue(() => sheet.addRow({
     Student_ID: data.studentId,
     HR_Name: data.hrName || '',
     HR_Email: (data.hrEmail || '').toLowerCase().trim(),
     HR_Phone: data.hrPhone || '',
     Created_At: getISTTimestamp()
-  });
+  }), 'createHRDetails');
 }
 
 export async function findHRDetails(studentId: string): Promise<any | null> {
@@ -475,9 +476,9 @@ export async function updateVerificationStatus(data: {
     row.set('Rejection_Comments', data.rejectionComments);
     row.set('Reviewed_At', getISTTimestamp());
     row.set('Faculty_ID', data.facultyId);
-    await row.save();
+    await writeQueue.enqueue(() => row.save(), 'updateVerificationStatusSave');
   } else {
-    await sheet.addRow({
+    await writeQueue.enqueue(() => sheet.addRow({
       Verification_ID: crypto.randomUUID(),
       Student_ID: data.studentId,
       Faculty_ID: data.facultyId,
@@ -486,7 +487,7 @@ export async function updateVerificationStatus(data: {
       Rejection_Comments: data.rejectionComments,
       Reviewed_At: getISTTimestamp(),
       Resubmitted_At: ''
-    });
+    }), 'updateVerificationStatusAdd');
   }
 }
 
@@ -520,14 +521,14 @@ export async function updateFormSetting(key: string, value: string, updatedBy: s
     row.set('Setting_Value', value);
     row.set('Last_Updated_By', updatedBy);
     row.set('Last_Updated_At', getISTTimestamp());
-    await row.save();
+    await writeQueue.enqueue(() => row.save(), 'updateFormSettingSave');
   } else {
-    await sheet.addRow({
+    await writeQueue.enqueue(() => sheet.addRow({
       Setting_Key: key,
       Setting_Value: value,
       Last_Updated_By: updatedBy,
       Last_Updated_At: getISTTimestamp()
-    });
+    }), 'updateFormSettingAdd');
   }
   settingsCache.clear();
 }
@@ -554,11 +555,11 @@ export async function getSpecialisations(): Promise<any[]> {
 export async function addSpecialisation(name: string, description: string): Promise<void> {
   const doc = await getDoc();
   const sheet = doc.sheetsByTitle['Specialisations'];
-  await sheet.addRow({
+  await writeQueue.enqueue(() => sheet.addRow({
     Name: name,
     Description: description || '',
     Created_At: getISTTimestamp()
-  });
+  }), 'addSpecialisation');
   specialisationsCache.clear();
 }
 
@@ -568,7 +569,7 @@ export async function deleteSpecialisation(name: string): Promise<boolean> {
   const rows = await sheet.getRows();
   const row = rows.find(r => r.get('Name')?.toLowerCase().trim() === name.toLowerCase().trim());
   if (!row) return false;
-  await row.delete();
+  await writeQueue.enqueue(() => row.delete(), 'deleteSpecialisation');
   specialisationsCache.clear();
   return true;
 }
@@ -579,14 +580,14 @@ export async function storeVerificationToken(token: string, userId: string, emai
   const doc = await getDoc();
   const sheet = doc.sheetsByTitle['Email_Verification'];
   const expiresAt = new Date(Date.now() + 24 * 3600000); // 24 hours
-  await sheet.addRow({
+  await writeQueue.enqueue(() => sheet.addRow({
     Token: token,
     User_ID: userId,
     Email: email.toLowerCase().trim(),
     Expires_At: expiresAt.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }),
     Used: 'FALSE',
     Created_At: getISTTimestamp()
-  });
+  }), 'storeVerificationToken');
 }
 
 export async function verifyEmailToken(token: string): Promise<string | null> {
@@ -600,7 +601,7 @@ export async function verifyEmailToken(token: string): Promise<string | null> {
   if (expiresAt.getTime() < Date.now()) return null; // Expired
 
   row.set('Used', 'TRUE');
-  await row.save();
+  await writeQueue.enqueue(() => row.save(), 'verifyEmailToken');
   return row.get('User_ID');
 }
 
@@ -608,14 +609,14 @@ export async function storePasswordResetToken(token: string, userId: string, ema
   const doc = await getDoc();
   const sheet = doc.sheetsByTitle['Password_Reset'];
   const expiresAt = new Date(Date.now() + 3600000); // 1 hour
-  await sheet.addRow({
+  await writeQueue.enqueue(() => sheet.addRow({
     Token: token,
     User_ID: userId,
     Email: email.toLowerCase().trim(),
     Expires_At: expiresAt.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }),
     Used: 'FALSE',
     Created_At: getISTTimestamp()
-  });
+  }), 'storePasswordResetToken');
 }
 
 export async function verifyPasswordResetToken(token: string): Promise<string | null> {
@@ -629,7 +630,7 @@ export async function verifyPasswordResetToken(token: string): Promise<string | 
   if (expiresAt.getTime() < Date.now()) return null; // Expired
 
   row.set('Used', 'TRUE');
-  await row.save();
+  await writeQueue.enqueue(() => row.save(), 'verifyPasswordResetToken');
   return row.get('User_ID');
 }
 

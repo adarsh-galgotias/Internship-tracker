@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
+import { writeQueue } from '../utils/writeQueue';
 import {
   validateRegistrationData,
   validateLoginData
@@ -480,7 +481,7 @@ router.post('/reset-password', async (req: Request, res: Response) => {
       // If a manager activates their account by setting a password, change state to active
       if (userRow.get('Role') === 'manager' && userRow.get('Account_Status') === 'pending_verification') {
         userRow.set('Account_Status', 'active');
-        await userRow.save();
+        await writeQueue.enqueue(() => userRow.save(), 'updateUserAccountStatus');
       }
 
       logAudit({

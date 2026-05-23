@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import crypto from 'crypto';
 import { AuthenticatedRequest, authenticate } from '../middleware/auth';
+import { writeQueue } from '../utils/writeQueue';
 import { authorize } from '../middleware/rbac';
 import {
   findStudentById,
@@ -148,7 +149,7 @@ router.put('/resubmit', async (req: AuthenticatedRequest, res: Response) => {
 
     studentRow.set('Registration_Status', 'Review_Pending');
     studentRow.set('Updated_At', getISTTimestamp());
-    await studentRow.save();
+    await writeQueue.enqueue(() => studentRow.save(), 'studentResubmitSave');
 
     // 4. Update Verification_Status record to Review_Pending
     const verSheet = doc.sheetsByTitle['Verification_Status'];
@@ -157,7 +158,7 @@ router.put('/resubmit', async (req: AuthenticatedRequest, res: Response) => {
     if (verRow) {
       verRow.set('Status', 'Review_Pending');
       verRow.set('Resubmitted_At', getISTTimestamp());
-      await verRow.save();
+      await writeQueue.enqueue(() => verRow.save(), 'studentResubmitVerificationStatusSave');
     }
 
     // 5. Log audit
@@ -259,9 +260,9 @@ router.post('/manager', async (req: AuthenticatedRequest, res: Response) => {
       managerRow.set('Details_Provided', 'true');
       managerRow.set('Updated_By', 'Student');
       managerRow.set('Updated_At', getISTTimestamp());
-      await managerRow.save();
+      await writeQueue.enqueue(() => managerRow.save(), 'studentUpdateManagerSave');
     } else {
-      await managerSheet.addRow({
+      await writeQueue.enqueue(() => managerSheet.addRow({
         Student_ID: studentId,
         Manager_Name: managerName,
         Manager_Designation: managerDesignation,
@@ -270,7 +271,7 @@ router.post('/manager', async (req: AuthenticatedRequest, res: Response) => {
         Details_Provided: 'true',
         Updated_By: 'Student',
         Updated_At: getISTTimestamp()
-      });
+      }), 'studentAddManagerRow');
     }
 
     // 2. Fetch student details to get the Name
@@ -279,7 +280,7 @@ router.post('/manager', async (req: AuthenticatedRequest, res: Response) => {
     const studentRow = studentRows.find(r => r.get('Student_ID') === studentId);
     if (studentRow) {
       studentRow.set('Updated_At', getISTTimestamp());
-      await studentRow.save();
+      await writeQueue.enqueue(() => studentRow.save(), 'studentUpdateUpdatedAtSave');
     }
 
     // 3. Create Manager User Account if it does not exist

@@ -9,6 +9,7 @@ import {
 } from '../services/sheets.service';
 import { logAudit } from '../services/audit.service';
 import crypto from 'crypto';
+import { writeQueue } from '../utils/writeQueue';
 
 const router = Router();
 
@@ -194,7 +195,7 @@ router.post('/report', async (req: AuthenticatedRequest, res: Response) => {
     // 3. Insert into Core_Task_Log
     const timestamp = getISTTimestamp();
     const logId = crypto.randomUUID();
-    await tasksSheet.addRow({
+    await writeQueue.enqueue(() => tasksSheet.addRow({
       Log_ID: logId,
       Student_ID: studentId,
       Report_Number: String(reportNumber),
@@ -204,12 +205,12 @@ router.post('/report', async (req: AuthenticatedRequest, res: Response) => {
       Manager_Email: managerEmail,
       Company_Name: student.company || 'N/A',
       Submitted_At: timestamp
-    });
+    }), 'managerSubmitTaskLog');
 
     // 4. Insert into Performance_Review
     const reviewsSheet = doc.sheetsByTitle['Performance_Review'];
     const reviewId = crypto.randomUUID();
-    await reviewsSheet.addRow({
+    await writeQueue.enqueue(() => reviewsSheet.addRow({
       Review_ID: reviewId,
       Student_ID: studentId,
       Report_Number: String(reportNumber),
@@ -221,7 +222,7 @@ router.post('/report', async (req: AuthenticatedRequest, res: Response) => {
       Manager_Name: managerName,
       Manager_Email: managerEmail,
       Submitted_At: timestamp
-    });
+    }), 'managerSubmitPerformanceReview');
 
     // 5. Log audit trail
     logAudit({

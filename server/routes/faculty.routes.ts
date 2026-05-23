@@ -12,6 +12,7 @@ import {
 } from '../services/sheets.service';
 import { logAudit } from '../services/audit.service';
 import crypto from 'crypto';
+import { writeQueue } from '../utils/writeQueue';
 
 const router = Router();
 
@@ -162,7 +163,7 @@ router.post('/verify', async (req: AuthenticatedRequest, res: Response) => {
     // 2. Update Students sheet status
     studentRow.set('Registration_Status', status);
     studentRow.set('Updated_At', getISTTimestamp());
-    await studentRow.save();
+    await writeQueue.enqueue(() => studentRow.save(), 'facultyUpdateStudentStatus');
 
     // 3. Log audit trail
     logAudit({
@@ -235,11 +236,11 @@ router.post('/edit-student-field', async (req: AuthenticatedRequest, res: Respon
     // 1. Update Student sheet row
     studentRow.set(sheetField, newValue);
     studentRow.set('Updated_At', getISTTimestamp());
-    await studentRow.save();
+    await writeQueue.enqueue(() => studentRow.save(), 'facultyEditStudentField');
 
     // 2. Add history log to Field_Edit_History sheet
     const historySheet = doc.sheetsByTitle['Field_Edit_History'];
-    await historySheet.addRow({
+    await writeQueue.enqueue(() => historySheet.addRow({
       Edit_ID: crypto.randomUUID(),
       Student_ID: studentId,
       Field_Name: fieldName,
@@ -249,7 +250,7 @@ router.post('/edit-student-field', async (req: AuthenticatedRequest, res: Respon
       Edited_By_Name: req.user?.name || 'Faculty Member',
       Edited_By_ID: facultyId,
       Edited_At: getISTTimestamp()
-    });
+    }), 'addFieldIndexHistory');
 
     // 3. Log to audit trail
     logAudit({
@@ -301,7 +302,7 @@ router.post('/sign-off', async (req: AuthenticatedRequest, res: Response) => {
     // Update student's final sign-off status to Approved
     studentRow.set('Final_Sign_Off', 'Approved');
     studentRow.set('Updated_At', getISTTimestamp());
-    await studentRow.save();
+    await writeQueue.enqueue(() => studentRow.save(), 'facultyFinalSignOff');
 
     // Log audit trail
     logAudit({

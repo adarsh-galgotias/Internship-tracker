@@ -19,6 +19,7 @@ import { logAudit } from '../services/audit.service';
 import { hashPassword } from '../services/auth.service';
 import { sendFacultyAccountEmail, sendAdminAccountEmail } from '../services/email.service';
 import crypto from 'crypto';
+import { writeQueue } from '../utils/writeQueue';
 
 const router = Router();
 
@@ -413,7 +414,7 @@ router.post('/faculty', async (req: AuthenticatedRequest, res: Response) => {
 
     // 2. Add to Faculty_Master
     const facultySheet = doc.sheetsByTitle['Faculty_Master'];
-    await facultySheet.addRow({
+    await writeQueue.enqueue(() => facultySheet.addRow({
       Faculty_ID: facultyId,
       Faculty_Name: name,
       Faculty_Email: email.toLowerCase().trim(),
@@ -422,7 +423,7 @@ router.post('/faculty', async (req: AuthenticatedRequest, res: Response) => {
       Account_Status: 'Active',
       Created_By: req.user?.email || 'Admin',
       Created_At: getISTTimestamp()
-    });
+    }), 'addFacultyMaster');
 
     // 3. Send setup email
     await sendFacultyAccountEmail(email, name, tempPassword);
@@ -481,12 +482,12 @@ router.post('/faculty/allocate', async (req: AuthenticatedRequest, res: Response
     // 3. Update student assigned faculty
     studentRow.set('Assigned_Faculty_ID', facultyId);
     studentRow.set('Updated_At', getISTTimestamp());
-    await studentRow.save();
+    await writeQueue.enqueue(() => studentRow.save(), 'updateStudentFaculty');
 
     // 4. Log to Faculty_Allocation sheet
     const allocationSheet = doc.sheetsByTitle['Faculty_Allocation'];
     const allocationId = crypto.randomUUID();
-    await allocationSheet.addRow({
+    await writeQueue.enqueue(() => allocationSheet.addRow({
       Allocation_ID: allocationId,
       Faculty_ID: facultyId,
       Student_ID: studentId,
@@ -495,7 +496,7 @@ router.post('/faculty/allocate', async (req: AuthenticatedRequest, res: Response
       Approved_By: req.user?.email || 'Admin',
       Approved_At: getISTTimestamp(),
       Created_At: getISTTimestamp()
-    });
+    }), 'addAllocationSheet');
 
     // 5. Log audit
     logAudit({
@@ -632,7 +633,7 @@ router.delete('/admins/:id', authorize('master_admin'), async (req: Authenticate
     const adminName = row.get('Display_Name');
     const adminEmail = row.get('Email');
 
-    await row.delete();
+    await writeQueue.enqueue(() => row.delete(), 'deleteAdminAccount');
 
     // Clear user cache so sheets service reloads
     const { clearUsersCache } = await import('../services/sheets.service');
