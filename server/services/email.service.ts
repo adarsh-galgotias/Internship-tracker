@@ -2,6 +2,7 @@ import nodemailer from 'nodemailer';
 import * as dotenv from 'dotenv';
 import path from 'path';
 import { logAudit } from './audit.service';
+import { queueEmail } from './sheets.service';
 
 // Force load env from the absolute path of the workspace root to avoid any cwd issues
 const envPath = path.resolve(process.cwd(), '.env');
@@ -69,23 +70,24 @@ function getTransporter() {
 }
 
 export async function sendNotification(to: string, subject: string, htmlBody: string): Promise<boolean> {
+  const isProduction = process.env.NODE_ENV === 'production';
+  if (isProduction) {
+    console.log(`✉️ Running in production on Render. Queueing email [${subject}] to [${to}] in Google Sheets.`);
+    return queueEmail(to, subject, htmlBody);
+  }
+
   const transporter = getTransporter();
   if (!transporter) {
-    console.warn(`⚠️ SMTP not configured. Skipped sending email [${subject}] to [${to}].`);
+    console.warn(`⚠️ SMTP not configured. Fallback: Queueing email [${subject}] to [${to}] in Google Sheets.`);
     logAudit({
       recordId: 'SMTP_CONFIG_ERROR',
       userRole: 'system',
       userName: 'System Emailer',
       userEmail: to,
       actionType: 'EMAIL_SEND_FAILED',
-      reasonComment: `SMTP not configured. Skipped email: ${subject}`
+      reasonComment: `SMTP not configured. Fallback queueing email: ${subject}`
     });
-    console.log(`--- EMAIL CONTENTS ---`);
-    console.log(`To: ${to}`);
-    console.log(`Subject: ${subject}`);
-    console.log(`Body:\n${htmlBody}`);
-    console.log(`----------------------`);
-    return false;
+    return queueEmail(to, subject, htmlBody);
   }
 
   try {
@@ -98,16 +100,17 @@ export async function sendNotification(to: string, subject: string, htmlBody: st
     console.log(`📧 Email [${subject}] sent successfully to [${to}]`);
     return true;
   } catch (error: any) {
-    console.error(`❌ Failed to send email [${subject}] to [${to}]:`, error);
+    console.error(`❌ Failed to send email [${subject}] to [${to}] via SMTP:`, error);
     logAudit({
       recordId: 'SMTP_SEND_ERROR',
       userRole: 'system',
       userName: 'System Emailer',
       userEmail: to,
       actionType: 'EMAIL_SEND_FAILED',
-      reasonComment: `SMTP Error: ${error?.message || String(error)}`
+      reasonComment: `SMTP Error: ${error?.message || String(error)}. Fallback queueing email.`
     });
-    return false;
+    console.log(`✉️ Fallback: Queueing email in Google Sheets...`);
+    return queueEmail(to, subject, htmlBody);
   }
 }
 

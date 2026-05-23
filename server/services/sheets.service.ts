@@ -2,6 +2,7 @@ import { GoogleSpreadsheet } from 'google-spreadsheet';
 import { JWT } from 'google-auth-library';
 import { TTLCache } from '../utils/cache';
 import { writeQueue } from '../utils/writeQueue';
+import crypto from 'crypto';
 
 // Read credentials lazily (NOT at module load time, because dotenv may not have run yet)
 function getEnvCredentials() {
@@ -120,6 +121,9 @@ const SCHEMAS: Record<string, string[]> = {
   ],
   Specialisations: [
     'Name', 'Description', 'Created_At'
+  ],
+  Email_Queue: [
+    'Queue_ID', 'To', 'Subject', 'Body', 'Status', 'Error_Message', 'Created_At', 'Processed_At'
   ]
 };
 
@@ -717,4 +721,30 @@ export async function getAllStudents(page = 1, limit = 25, filters?: any): Promi
     page,
     totalPages
   };
+}
+
+export async function queueEmail(to: string, subject: string, htmlBody: string): Promise<boolean> {
+  try {
+    const doc = await getDoc();
+    const sheet = doc.sheetsByTitle['Email_Queue'];
+    if (!sheet) {
+      console.warn('⚠️ Email_Queue sheet tab not found. Dropped email.');
+      return false;
+    }
+    await writeQueue.enqueue(() => sheet.addRow({
+      Queue_ID: crypto.randomUUID(),
+      To: to,
+      Subject: subject,
+      Body: htmlBody,
+      Status: 'Pending',
+      Error_Message: '',
+      Created_At: getISTTimestamp(),
+      Processed_At: ''
+    }), 'queueEmail');
+    console.log(`✉️ Email queued in Google Sheets for [${to}]: ${subject}`);
+    return true;
+  } catch (error) {
+    console.error('❌ Failed to queue email in Google Sheets:', error);
+    return false;
+  }
 }
