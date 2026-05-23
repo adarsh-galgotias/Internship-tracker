@@ -66,9 +66,7 @@
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
     <script>
-      // Hide loader once React root renders content
       const loader = document.getElementById('app-loader');
-      const root = document.getElementById('root');
       
       const hideLoader = () => {
         if (loader && !loader.classList.contains('hide')) {
@@ -77,22 +75,17 @@
         }
       };
 
-      // 1. Check if React has already mounted (prevents race condition)
-      if (root && root.children.length > 0) {
-        hideLoader();
-      } else if (root) {
-        // 2. Observe future React mounts
-        const observer = new MutationObserver(() => {
-          if (root.children.length > 0) {
-            hideLoader();
-            observer.disconnect();
-          }
+      // 1. Check if page is already loaded, or hide on load event
+      if (document.readyState === 'complete') {
+        setTimeout(hideLoader, 400);
+      } else {
+        window.addEventListener('load', () => {
+          setTimeout(hideLoader, 400);
         });
-        observer.observe(root, { childList: true });
-
-        // 3. Safety fallback: hide loader after 8 seconds anyway to prevent getting permanently stuck
-        setTimeout(hideLoader, 8000);
       }
+
+      // 2. Safety fallback: always hide after 3 seconds to guarantee user access
+      setTimeout(hideLoader, 3000);
     </script>
   </body>
 </html>
