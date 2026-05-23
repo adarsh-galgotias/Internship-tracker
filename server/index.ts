@@ -154,6 +154,18 @@ async function startServer() {
     }
   });
 
+  // Logo png retrieval
+  app.get('/api/logo.png', (req, res) => {
+    try {
+      const localPath = path.join(process.cwd(), 'public', 'logo.png');
+      res.setHeader('Content-Type', 'image/png');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      return res.sendFile(localPath);
+    } catch (err) {
+      res.status(404).send('Logo not found');
+    }
+  });
+
   // Health endpoint
   app.get('/api/health', (req, res) => {
     res.json({

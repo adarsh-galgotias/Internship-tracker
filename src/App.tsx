@@ -9,7 +9,7 @@ import VerifyEmail from './components/VerifyEmail';
 import ForgotPassword from './components/ForgotPassword';
 import ResetPassword from './components/ResetPassword';
 
-const LOGO_URL = "/api/logo.gif";
+const LOGO_URL = "/api/logo.png";
 
 // A wrapper to protect pages that require active auth sessions
 function ProtectedRoute({ children, allowedRoles }: { children: React.ReactNode; allowedRoles?: string[] }) {

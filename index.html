@@ -15,14 +15,15 @@
         transition: opacity 0.4s ease;
       }
       #app-loader.hide { opacity: 0; pointer-events: none; }
-      .loader-logo {
-        width: 72px; height: 72px; border-radius: 16px;
-        background: linear-gradient(135deg, #B21B1C 0%, #8F1215 100%);
+      .loader-logo-container {
         display: flex; align-items: center; justify-content: center;
-        box-shadow: 0 8px 32px rgba(178, 27, 28, 0.25);
         animation: pulse-logo 2s ease-in-out infinite;
       }
-      .loader-logo svg { width: 36px; height: 36px; }
+      .loader-logo-img {
+        height: 90px; width: auto;
+        object-fit: contain;
+        filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.08));
+      }
       .loader-title {
         margin-top: 24px; font-size: 20px; font-weight: 700;
         color: #B21B1C; letter-spacing: -0.3px; text-align: center;
@@ -53,11 +54,8 @@
   <body>
     <!-- Branded loader — visible instantly, hides when React mounts -->
     <div id="app-loader">
-      <div class="loader-logo">
-        <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
-          <path d="M6 12v5c3 3 9 3 12 0v-5"/>
-        </svg>
+      <div class="loader-logo-container">
+        <img src="/logo.png" class="loader-logo-img" alt="Galgotias Logo" />
       </div>
       <div class="loader-title">Internship Progress Report</div>
       <div class="loader-subtitle">School of Business — Galgotias University</div>
@@ -69,15 +67,32 @@
     <script type="module" src="/src/main.tsx"></script>
     <script>
       // Hide loader once React root renders content
-      const observer = new MutationObserver(() => {
-        const root = document.getElementById('root');
-        if (root && root.children.length > 0) {
-          const loader = document.getElementById('app-loader');
-          if (loader) { loader.classList.add('hide'); setTimeout(() => loader.remove(), 500); }
-          observer.disconnect();
+      const loader = document.getElementById('app-loader');
+      const root = document.getElementById('root');
+      
+      const hideLoader = () => {
+        if (loader && !loader.classList.contains('hide')) {
+          loader.classList.add('hide');
+          setTimeout(() => loader.remove(), 500);
         }
-      });
-      observer.observe(document.getElementById('root'), { childList: true });
+      };
+
+      // 1. Check if React has already mounted (prevents race condition)
+      if (root && root.children.length > 0) {
+        hideLoader();
+      } else if (root) {
+        // 2. Observe future React mounts
+        const observer = new MutationObserver(() => {
+          if (root.children.length > 0) {
+            hideLoader();
+            observer.disconnect();
+          }
+        });
+        observer.observe(root, { childList: true });
+
+        // 3. Safety fallback: hide loader after 8 seconds anyway to prevent getting permanently stuck
+        setTimeout(hideLoader, 8000);
+      }
     </script>
   </body>
 </html>
