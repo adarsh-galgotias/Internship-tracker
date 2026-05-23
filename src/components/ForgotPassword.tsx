@@ -90,8 +90,8 @@ export default function ForgotPassword() {
               Please check your spam/junk folder if you do not receive it in a few minutes.
             </p>
 
-            {/* Developer SMTP Bypass Banners */}
-            {devResetLink && (
+            {/* Developer SMTP Bypass Banners — only shown in local development */}
+            {devResetLink && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && (
               <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-left space-y-2 shadow-sm animate-in fade-in duration-300 mt-4">
                 <div className="flex items-center gap-1.5 text-amber-800">
                   <svg className="h-4.5 w-4.5 flex-shrink-0 animate-pulse" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">

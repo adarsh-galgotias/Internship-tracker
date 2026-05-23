@@ -203,12 +203,14 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
       reasonComment: isLate ? 'Registration submitted after deadline (late approval allowed)' : 'Normal registration'
     });
 
-    res.status(201).json({
-      success: true,
-      message: 'Registration successful! Please check your email to verify your account.',
-      devVerificationLink: !emailSent ? `${process.env.APP_URL || 'http://localhost:3000'}/verify-email?token=${verifyToken}` : undefined,
-      devManagerLink
-    });
+      const isProduction = process.env.NODE_ENV === 'production';
+
+      res.status(201).json({
+        success: true,
+        message: 'Registration successful! Please check your email to verify your account.',
+        devVerificationLink: (!emailSent && !isProduction) ? `${process.env.APP_URL || 'http://localhost:3000'}/verify-email?token=${verifyToken}` : undefined,
+        devManagerLink: (!isProduction) ? devManagerLink : undefined
+      });
 
   } catch (error: any) {
     console.error('Registration error:', error);
@@ -420,7 +422,7 @@ router.post('/forgot-password', async (req: Request, res: Response) => {
     res.json({
       success: true,
       message: 'If the email is registered, a password reset link has been sent.',
-      devResetLink: !emailSent ? `${process.env.APP_URL || 'http://localhost:3000'}/reset-password?token=${resetToken}` : undefined
+      devResetLink: (!emailSent && process.env.NODE_ENV !== 'production') ? `${process.env.APP_URL || 'http://localhost:3000'}/reset-password?token=${resetToken}` : undefined
     });
 
   } catch (error: any) {

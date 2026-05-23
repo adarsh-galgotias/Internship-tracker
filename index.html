@@ -3,11 +3,81 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Internship Progress Report</title>
+    <title>Internship Progress Report | GU School of Business</title>
+    <meta name="description" content="Galgotias University School of Business — Internship Progress Report Portal for student registration, tracking, and evaluation." />
+    <style>
+      /* Branded loading screen — shown instantly while React JS bundle loads */
+      body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+      #app-loader {
+        position: fixed; inset: 0; z-index: 9999;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        background: linear-gradient(135deg, #fdf2f2 0%, #fff5f5 50%, #fef2f2 100%);
+        transition: opacity 0.4s ease;
+      }
+      #app-loader.hide { opacity: 0; pointer-events: none; }
+      .loader-logo {
+        width: 72px; height: 72px; border-radius: 16px;
+        background: linear-gradient(135deg, #B21B1C 0%, #8F1215 100%);
+        display: flex; align-items: center; justify-content: center;
+        box-shadow: 0 8px 32px rgba(178, 27, 28, 0.25);
+        animation: pulse-logo 2s ease-in-out infinite;
+      }
+      .loader-logo svg { width: 36px; height: 36px; }
+      .loader-title {
+        margin-top: 24px; font-size: 20px; font-weight: 700;
+        color: #B21B1C; letter-spacing: -0.3px; text-align: center;
+      }
+      .loader-subtitle {
+        margin-top: 6px; font-size: 13px; font-weight: 500;
+        color: #666; text-align: center;
+      }
+      .loader-bar-track {
+        margin-top: 28px; width: 200px; height: 3px;
+        background: rgba(178, 27, 28, 0.1); border-radius: 3px; overflow: hidden;
+      }
+      .loader-bar-fill {
+        height: 100%; width: 40%; border-radius: 3px;
+        background: linear-gradient(90deg, #B21B1C, #e74c4c);
+        animation: slide 1.2s ease-in-out infinite;
+      }
+      @keyframes slide {
+        0% { transform: translateX(-100%); }
+        100% { transform: translateX(350%); }
+      }
+      @keyframes pulse-logo {
+        0%, 100% { transform: scale(1); }
+        50% { transform: scale(1.05); }
+      }
+    </style>
   </head>
   <body>
+    <!-- Branded loader — visible instantly, hides when React mounts -->
+    <div id="app-loader">
+      <div class="loader-logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
+          <path d="M6 12v5c3 3 9 3 12 0v-5"/>
+        </svg>
+      </div>
+      <div class="loader-title">Internship Progress Report</div>
+      <div class="loader-subtitle">School of Business — Galgotias University</div>
+      <div class="loader-bar-track">
+        <div class="loader-bar-fill"></div>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      // Hide loader once React root renders content
+      const observer = new MutationObserver(() => {
+        const root = document.getElementById('root');
+        if (root && root.children.length > 0) {
+          const loader = document.getElementById('app-loader');
+          if (loader) { loader.classList.add('hide'); setTimeout(() => loader.remove(), 500); }
+          observer.disconnect();
+        }
+      });
+      observer.observe(document.getElementById('root'), { childList: true });
+    </script>
   </body>
 </html>
-

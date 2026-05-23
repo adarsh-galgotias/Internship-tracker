@@ -1,6 +1,15 @@
 import crypto from 'crypto';
 import { getDoc, getISTTimestamp } from './sheets.service';
 
+/**
+ * Maximum number of audit log rows to retain in the Audit_Logs sheet.
+ * When this cap is reached, the oldest row is deleted before a new one is added.
+ * Override by setting the MAX_AUDIT_ROWS environment variable (must be a positive integer).
+ */
+const MAX_AUDIT_ROWS: number = process.env.MAX_AUDIT_ROWS
+  ? parseInt(process.env.MAX_AUDIT_ROWS, 10)
+  : 10000;
+
 export interface AuditParams {
   recordId: string;
   userRole: string;
@@ -18,6 +27,9 @@ export interface AuditParams {
 /**
  * Appends a log row to the Audit_Logs sheet.
  * Runs in a fire-and-forget fashion, swallowing any errors to keep the application responsive.
+ *
+ * When the number of existing data rows reaches MAX_AUDIT_ROWS, the oldest
+ * log entry (first data row) is deleted to make room for the new one.
  */
 export function logAudit(params: AuditParams): void {
   // Fire and forget, run in background
@@ -45,6 +57,13 @@ export function logAudit(params: AuditParams): void {
         User_Agent: params.userAgent || 'N/A',
         Timestamp: getISTTimestamp()
       };
+
+      // --- Audit log rotation: enforce row cap ---
+      const rows = await sheet.getRows();
+      if (rows.length >= MAX_AUDIT_ROWS) {
+        await rows[0].delete(); // Remove the oldest log entry (first data row)
+        console.log(`🔄 [AUDIT LOG ROTATION]: Removed oldest log entry (row count at cap: ${MAX_AUDIT_ROWS})`);
+      }
 
       await sheet.addRow(logRow);
       console.log(`📝 [AUDIT LOG]: ${params.actionType} by ${params.userEmail}`);

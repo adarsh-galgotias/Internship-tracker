@@ -269,8 +269,8 @@ export default function RegistrationForm() {
             </p>
           </div>
 
-          {/* Developer SMTP Bypass Banners */}
-          {(devVerificationLink || devManagerLink) && (
+          {/* Developer SMTP Bypass Banners — only shown in local development */}
+          {(devVerificationLink || devManagerLink) && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && (
             <div className="p-5 bg-amber-50 border border-amber-200 rounded-xl text-left space-y-4 shadow-sm animate-in fade-in slide-in-from-bottom-2 duration-300">
               <div className="flex items-center gap-2 text-amber-800">
                 <svg className="h-5 w-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
