@@ -15,8 +15,8 @@ const BASE_DELAY_MS = 1000; // 1 second
 const MAX_DELAY_MS = 16000; // 16 seconds
 
 interface QueueItem {
-  operation: () => Promise<void>;
-  resolve: (value: void) => void;
+  operation: () => Promise<any>;
+  resolve: (value: any) => void;
   reject: (error: any) => void;
   retries: number;
   label: string;
@@ -30,8 +30,8 @@ class WriteQueue {
    * Enqueue a write operation. Returns a Promise that resolves when
    * the write completes successfully, or rejects after all retries are exhausted.
    */
-  enqueue(operation: () => Promise<void>, label = 'write'): Promise<void> {
-    return new Promise((resolve, reject) => {
+  enqueue<T>(operation: () => Promise<T>, label = 'write'): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
       this.queue.push({ operation, resolve, reject, retries: 0, label });
       this.process();
     });
@@ -44,8 +44,8 @@ class WriteQueue {
     while (this.queue.length > 0) {
       const item = this.queue.shift()!;
       try {
-        await item.operation();
-        item.resolve();
+        const result = await item.operation();
+        item.resolve(result);
       } catch (error: any) {
         const status = error?.response?.status || error?.code;
         const isRetryable = status === 429 || status === 500 || status === 503 ||

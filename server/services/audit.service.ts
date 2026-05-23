@@ -107,7 +107,7 @@ async function flushAuditBuffer(): Promise<void> {
       }
 
       // ── Batch insert ────────────────────────────────────────────
-      await sheet.addRows(entriesToFlush);
+      await sheet.addRows(entriesToFlush as any[]);
     }, 'flushAuditLogs');
     console.log(`📝 [AUDIT LOG BATCH]: Flushed ${entriesToFlush.length} entries to Audit_Logs`);
   } catch (err) {
