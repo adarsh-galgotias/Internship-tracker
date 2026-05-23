@@ -33,7 +33,8 @@ import {
 import {
   sendVerificationEmail,
   sendPasswordResetEmail,
-  sendManagerSetupEmail
+  sendManagerSetupEmail,
+  getBaseUrl
 } from '../services/email.service';
 import { logAudit } from '../services/audit.service';
 import { authLimiter } from '../middleware/rateLimit';
@@ -181,18 +182,21 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
         const managerToken = generateResetToken();
         await storePasswordResetToken(managerToken, managerId, mgrEmail);
         
+        const baseUrl = getBaseUrl(req);
         // Send email
-        const mgrEmailSent = await sendManagerSetupEmail(mgrEmail, data.managerName, data.name, managerToken);
+        const mgrEmailSent = await sendManagerSetupEmail(mgrEmail, data.managerName, data.name, managerToken, baseUrl);
         if (!mgrEmailSent) {
-          devManagerLink = `${process.env.APP_URL || 'http://localhost:3000'}/reset-password?token=${managerToken}`;
+          devManagerLink = `${baseUrl}/reset-password?token=${managerToken}`;
         }
       }
     }
 
+    const baseUrl = getBaseUrl(req);
+
     // 11. Send Student verification email
     const verifyToken = generateVerificationToken();
     await storeVerificationToken(verifyToken, studentId, data.email);
-    const emailSent = await sendVerificationEmail(data.email, data.name, verifyToken);
+    const emailSent = await sendVerificationEmail(data.email, data.name, verifyToken, baseUrl);
 
     // 12. Log audit
     logAudit({
@@ -209,7 +213,7 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
       res.status(201).json({
         success: true,
         message: 'Registration successful! Please check your email to verify your account.',
-        devVerificationLink: (!emailSent && !isProduction) ? `${process.env.APP_URL || 'http://localhost:3000'}/verify-email?token=${verifyToken}` : undefined,
+        devVerificationLink: (!emailSent && !isProduction) ? `${baseUrl}/verify-email?token=${verifyToken}` : undefined,
         devManagerLink: (!isProduction) ? devManagerLink : undefined
       });
 
@@ -410,7 +414,8 @@ router.post('/forgot-password', async (req: Request, res: Response) => {
 
     const resetToken = generateResetToken();
     await storePasswordResetToken(resetToken, user.userId, user.email);
-    const emailSent = await sendPasswordResetEmail(user.email, user.displayName, resetToken);
+    const baseUrl = getBaseUrl(req);
+    const emailSent = await sendPasswordResetEmail(user.email, user.displayName, resetToken, baseUrl);
 
     logAudit({
       recordId: user.userId,
@@ -423,7 +428,7 @@ router.post('/forgot-password', async (req: Request, res: Response) => {
     res.json({
       success: true,
       message: 'If the email is registered, a password reset link has been sent.',
-      devResetLink: (!emailSent && process.env.NODE_ENV !== 'production') ? `${process.env.APP_URL || 'http://localhost:3000'}/reset-password?token=${resetToken}` : undefined
+      devResetLink: (!emailSent && process.env.NODE_ENV !== 'production') ? `${baseUrl}/reset-password?token=${resetToken}` : undefined
     });
 
   } catch (error: any) {

@@ -17,7 +17,7 @@ import {
 } from '../services/sheets.service';
 import { logAudit } from '../services/audit.service';
 import { hashPassword } from '../services/auth.service';
-import { sendFacultyAccountEmail, sendAdminAccountEmail } from '../services/email.service';
+import { sendFacultyAccountEmail, sendAdminAccountEmail, getBaseUrl } from '../services/email.service';
 import crypto from 'crypto';
 import { writeQueue } from '../utils/writeQueue';
 
@@ -426,7 +426,8 @@ router.post('/faculty', async (req: AuthenticatedRequest, res: Response) => {
     }), 'addFacultyMaster');
 
     // 3. Send setup email
-    await sendFacultyAccountEmail(email, name, tempPassword);
+    const baseUrl = getBaseUrl(req);
+    await sendFacultyAccountEmail(email, name, tempPassword, baseUrl);
 
     // 4. Log Audit Trail
     logAudit({
@@ -590,7 +591,8 @@ router.post('/admins', authorize('master_admin'), async (req: AuthenticatedReque
 
     // Send onboarding email to the new admin / master admin
     try {
-      await sendAdminAccountEmail(email, finalName, password, targetRole);
+      const baseUrl = getBaseUrl(req);
+      await sendAdminAccountEmail(email, finalName, password, targetRole, baseUrl);
     } catch (emailErr) {
       console.error('⚠️ Failed to send onboarding email to newly created administrator:', emailErr);
     }

@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer';
 import * as dotenv from 'dotenv';
 import path from 'path';
+import { logAudit } from './audit.service';
 
 // Force load env from the absolute path of the workspace root to avoid any cwd issues
 const envPath = path.resolve(process.cwd(), '.env');
@@ -12,8 +13,29 @@ function cleanEnvValue(value: string | undefined): string {
   return value.trim().replace(/^['"]|['"]$/g, '');
 }
 
-const APP_URL = cleanEnvValue(process.env.APP_URL) || 'http://localhost:3000';
+function cleanBaseUrl(url: string): string {
+  if (!url) return '';
+  return url.trim().replace(/^['"]|['"]$/g, '').replace(/\/+$/, '');
+}
+
+const APP_URL = cleanBaseUrl(process.env.APP_URL) || 'http://localhost:3000';
 const EMAIL_FROM = cleanEnvValue(process.env.EMAIL_FROM) || 'GU_SOB Internship Portal <noreply.gusob@gmail.com>';
+
+export function getBaseUrl(req: any): string {
+  const configAppUrl = cleanEnvValue(process.env.APP_URL);
+  if (configAppUrl && !configAppUrl.includes('localhost') && !configAppUrl.includes('127.0.0.1')) {
+    return cleanBaseUrl(configAppUrl);
+  }
+  // Fallback to request host dynamically
+  if (req) {
+    const protocol = req.protocol || 'http';
+    const host = req.get ? req.get('host') : (req.headers?.host || '');
+    if (host) {
+      return `${protocol}://${host}`;
+    }
+  }
+  return cleanBaseUrl(configAppUrl) || 'http://localhost:3000';
+}
 
 function getTransporter() {
   const EMAIL_HOST = cleanEnvValue(process.env.EMAIL_HOST);
@@ -50,6 +72,14 @@ export async function sendNotification(to: string, subject: string, htmlBody: st
   const transporter = getTransporter();
   if (!transporter) {
     console.warn(`⚠️ SMTP not configured. Skipped sending email [${subject}] to [${to}].`);
+    logAudit({
+      recordId: 'SMTP_CONFIG_ERROR',
+      userRole: 'system',
+      userName: 'System Emailer',
+      userEmail: to,
+      actionType: 'EMAIL_SEND_FAILED',
+      reasonComment: `SMTP not configured. Skipped email: ${subject}`
+    });
     console.log(`--- EMAIL CONTENTS ---`);
     console.log(`To: ${to}`);
     console.log(`Subject: ${subject}`);
@@ -67,14 +97,23 @@ export async function sendNotification(to: string, subject: string, htmlBody: st
     });
     console.log(`📧 Email [${subject}] sent successfully to [${to}]`);
     return true;
-  } catch (error) {
+  } catch (error: any) {
     console.error(`❌ Failed to send email [${subject}] to [${to}]:`, error);
+    logAudit({
+      recordId: 'SMTP_SEND_ERROR',
+      userRole: 'system',
+      userName: 'System Emailer',
+      userEmail: to,
+      actionType: 'EMAIL_SEND_FAILED',
+      reasonComment: `SMTP Error: ${error?.message || String(error)}`
+    });
     return false;
   }
 }
 
-export async function sendVerificationEmail(to: string, name: string, token: string): Promise<boolean> {
-  const verifyLink = `${APP_URL}/verify-email?token=${token}`;
+export async function sendVerificationEmail(to: string, name: string, token: string, baseUrl?: string): Promise<boolean> {
+  const finalBaseUrl = cleanBaseUrl(baseUrl || APP_URL);
+  const verifyLink = `${finalBaseUrl}/verify-email?token=${token}`;
   const htmlBody = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
       <h2 style="color: #B21B1C; text-align: center;">Verify Your Email Address</h2>
@@ -93,8 +132,9 @@ export async function sendVerificationEmail(to: string, name: string, token: str
   return sendNotification(to, 'Verify Your Email — Internship Portal', htmlBody);
 }
 
-export async function sendPasswordResetEmail(to: string, name: string, token: string): Promise<boolean> {
-  const resetLink = `${APP_URL}/reset-password?token=${token}`;
+export async function sendPasswordResetEmail(to: string, name: string, token: string, baseUrl?: string): Promise<boolean> {
+  const finalBaseUrl = cleanBaseUrl(baseUrl || APP_URL);
+  const resetLink = `${finalBaseUrl}/reset-password?token=${token}`;
   const htmlBody = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
       <h2 style="color: #B21B1C; text-align: center;">Reset Your Password</h2>
@@ -114,7 +154,8 @@ export async function sendPasswordResetEmail(to: string, name: string, token: st
   return sendNotification(to, 'Reset Your Password — Internship Portal', htmlBody);
 }
 
-export async function sendFacultyAccountEmail(to: string, name: string, tempPassword: string): Promise<boolean> {
+export async function sendFacultyAccountEmail(to: string, name: string, tempPassword: string, baseUrl?: string): Promise<boolean> {
+  const finalBaseUrl = cleanBaseUrl(baseUrl || APP_URL);
   const htmlBody = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
       <h2 style="color: #B21B1C; text-align: center;">Faculty Account Created</h2>
@@ -122,7 +163,7 @@ export async function sendFacultyAccountEmail(to: string, name: string, tempPass
       <p>An administrator has created your Faculty Account on the School of Business Internship Progress Report Portal.</p>
       <p>You can log in to the portal using these credentials:</p>
       <div style="background-color: #f9f9f9; padding: 15px; border-radius: 4px; margin: 20px 0;">
-        <p style="margin: 5px 0;"><strong>Portal URL:</strong> <a href="${APP_URL}">${APP_URL}</a></p>
+        <p style="margin: 5px 0;"><strong>Portal URL:</strong> <a href="${finalBaseUrl}">${finalBaseUrl}</a></p>
         <p style="margin: 5px 0;"><strong>Username / Email:</strong> ${to}</p>
         <p style="margin: 5px 0;"><strong>Temporary Password:</strong> <code style="font-size: 14px; background: #eee; padding: 2px 6px; border-radius: 3px;">${tempPassword}</code></p>
       </div>
@@ -134,8 +175,9 @@ export async function sendFacultyAccountEmail(to: string, name: string, tempPass
   return sendNotification(to, 'Faculty Account Created — Internship Portal', htmlBody);
 }
 
-export async function sendAdminAccountEmail(to: string, name: string, tempPassword: string, role: string): Promise<boolean> {
+export async function sendAdminAccountEmail(to: string, name: string, tempPassword: string, role: string, baseUrl?: string): Promise<boolean> {
   const roleDisplay = role === 'master_admin' ? 'Master Administrator' : 'Administrator';
+  const finalBaseUrl = cleanBaseUrl(baseUrl || APP_URL);
   const htmlBody = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
       <h2 style="color: #B21B1C; text-align: center;">${roleDisplay} Account Created</h2>
@@ -143,7 +185,7 @@ export async function sendAdminAccountEmail(to: string, name: string, tempPasswo
       <p>An administrator has created your <strong>${roleDisplay}</strong> Account on the School of Business Internship Progress Report Portal.</p>
       <p>You can log in to the portal using these credentials:</p>
       <div style="background-color: #f9f9f9; padding: 15px; border-radius: 4px; margin: 20px 0;">
-        <p style="margin: 5px 0;"><strong>Portal URL:</strong> <a href="${APP_URL}">${APP_URL}</a></p>
+        <p style="margin: 5px 0;"><strong>Portal URL:</strong> <a href="${finalBaseUrl}">${finalBaseUrl}</a></p>
         <p style="margin: 5px 0;"><strong>Role:</strong> ${roleDisplay}</p>
         <p style="margin: 5px 0;"><strong>Username / Email:</strong> ${to}</p>
         <p style="margin: 5px 0;"><strong>Temporary Password:</strong> <code style="font-size: 14px; background: #eee; padding: 2px 6px; border-radius: 3px;">${tempPassword}</code></p>
@@ -156,8 +198,9 @@ export async function sendAdminAccountEmail(to: string, name: string, tempPasswo
   return sendNotification(to, `${roleDisplay} Account Created — Internship Portal`, htmlBody);
 }
 
-export async function sendManagerSetupEmail(to: string, managerName: string, studentName: string, token: string): Promise<boolean> {
-  const resetLink = `${APP_URL}/reset-password?token=${token}`;
+export async function sendManagerSetupEmail(to: string, managerName: string, studentName: string, token: string, baseUrl?: string): Promise<boolean> {
+  const finalBaseUrl = cleanBaseUrl(baseUrl || APP_URL);
+  const resetLink = `${finalBaseUrl}/reset-password?token=${token}`;
   const htmlBody = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
       <h2 style="color: #B21B1C; text-align: center;">Manager Portal Access Setup</h2>

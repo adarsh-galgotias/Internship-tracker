@@ -286,7 +286,7 @@ router.post('/manager', async (req: AuthenticatedRequest, res: Response) => {
     // 3. Create Manager User Account if it does not exist
     const { findUserByEmail, createUserAccount, storePasswordResetToken } = await import('../services/sheets.service');
     const { hashPassword, generateResetToken } = await import('../services/auth.service');
-    const { sendManagerSetupEmail } = await import('../services/email.service');
+    const { sendManagerSetupEmail, getBaseUrl } = await import('../services/email.service');
 
     const existingMgr = await findUserByEmail(emailClean);
     if (!existingMgr) {
@@ -307,7 +307,8 @@ router.post('/manager', async (req: AuthenticatedRequest, res: Response) => {
       await storePasswordResetToken(managerToken, managerId, emailClean);
       
       const studentName = studentRow?.get('Name') || req.user?.name || 'Student';
-      await sendManagerSetupEmail(emailClean, managerName, studentName, managerToken);
+      const baseUrl = getBaseUrl(req);
+      await sendManagerSetupEmail(emailClean, managerName, studentName, managerToken, baseUrl);
     }
 
     // 4. Log audit
