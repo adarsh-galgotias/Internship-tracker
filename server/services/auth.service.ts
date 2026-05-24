@@ -4,6 +4,7 @@ import crypto from 'crypto';
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
+  console.log('🔍 Available process.env keys in auth.service:', Object.keys(process.env).filter(k => !k.startsWith('npm_') && !k.startsWith('NODE_')));
   console.error('❌ JWT_SECRET env variable is required. Exiting.');
   process.exit(1);
 }
