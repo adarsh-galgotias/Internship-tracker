@@ -75,7 +75,7 @@ router.get('/students', async (req: AuthenticatedRequest, res: Response) => {
         submittedAfterDeadline: studentRow.get('Submitted_After_Deadline') === 'Yes' || studentRow.get('Submitted_After_Deadline') === 'true',
         createdAt: studentRow.get('Created_At'),
         updatedAt: studentRow.get('Updated_At'),
-        finalSignOff: studentRow.get('Final_Sign_Off') || ''
+        finalSignOff: (studentRow.get('Final_Sign_Off') === 'completed' || studentRow.get('Final_Sign_Off') === 'Completed' || studentRow.get('Final_Sign_Off') === 'Approved') ? 'completed' : 'pending'
       };
 
       // Find HR Details

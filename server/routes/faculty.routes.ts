@@ -44,7 +44,7 @@ function rowToStudent(row: any) {
     submittedAfterDeadline: row.get('Submitted_After_Deadline') === 'Yes' || row.get('Submitted_After_Deadline') === 'true' || row.get('Submitted_After_Deadline') === 'TRUE',
     createdAt: row.get('Created_At'),
     updatedAt: row.get('Updated_At'),
-    finalSignOff: row.get('Final_Sign_Off') || ''
+    finalSignOff: (row.get('Final_Sign_Off') === 'completed' || row.get('Final_Sign_Off') === 'Completed' || row.get('Final_Sign_Off') === 'Approved') ? 'completed' : 'pending'
   };
 }
 
@@ -302,8 +302,8 @@ router.post('/sign-off', async (req: AuthenticatedRequest, res: Response) => {
       return res.status(403).json({ success: false, message: 'You are not authorised to sign off on this student.' });
     }
 
-    // Update student's final sign-off status to Approved
-    studentRow.set('Final_Sign_Off', 'Approved');
+    // Update student's final sign-off status to completed
+    studentRow.set('Final_Sign_Off', 'completed');
     studentRow.set('Updated_At', getISTTimestamp());
     await writeQueue.enqueue(() => studentRow.save(), 'facultyFinalSignOff');
 

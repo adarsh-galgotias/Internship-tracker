@@ -41,12 +41,14 @@ router.get('/students', async (req: AuthenticatedRequest, res: Response) => {
     const status = req.query.status as string;
     const specialisation = req.query.specialisation as string;
     const search = req.query.search as string;
+    const signOff = req.query.signOff as string;
 
     const result = await getAllStudents(page, limit, {
       program,
       status,
       specialisation,
-      search
+      search,
+      signOff
     });
 
     res.json({
@@ -319,6 +321,8 @@ router.get('/dashboard', async (req: AuthenticatedRequest, res: Response) => {
       approved: 0,
       rejected: 0,
       submittedAfterDeadline: 0,
+      signOffPending: 0,
+      signOffCompleted: 0,
       programDistribution: { BBA: 0, MBA: 0 } as Record<string, number>,
       specialisationDistribution: {} as Record<string, number>
     };
@@ -332,6 +336,13 @@ router.get('/dashboard', async (req: AuthenticatedRequest, res: Response) => {
 
       if (r.get('Submitted_After_Deadline') === 'Yes') {
         stats.submittedAfterDeadline++;
+      }
+
+      const signOffVal = r.get('Final_Sign_Off');
+      if (signOffVal === 'completed' || signOffVal === 'Completed' || signOffVal === 'Approved') {
+        stats.signOffCompleted++;
+      } else {
+        stats.signOffPending++;
       }
 
       const prog = r.get('Program');

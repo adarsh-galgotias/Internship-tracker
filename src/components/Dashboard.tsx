@@ -510,6 +510,23 @@ function StudentDashboard() {
       pdf.text("Frequency:", rightCol, y);
       pdf.setFont("Helvetica", "normal");
       pdf.text(student.reportingFrequency || "N/A", rightCol + 32, y);
+      y += 6;
+
+      // Row 5: Faculty Sign-off Status
+      pdf.setFont("Helvetica", "bold");
+      pdf.text("Faculty Sign-off:", leftCol, y);
+      
+      const isSignOffCompleted = student.finalSignOff === 'completed';
+      if (isSignOffCompleted) {
+        pdf.setTextColor(16, 124, 65); // Green color #107C41
+      } else {
+        pdf.setTextColor(178, 27, 28); // Red color #B21B1C
+      }
+      pdf.setFont("Helvetica", "bold");
+      pdf.text(isSignOffCompleted ? "Completed" : "Pending", leftCol + 30, y);
+      
+      // Reset color
+      pdf.setTextColor(60, 60, 60);
       y += 10;
 
       // Manager Info
@@ -732,7 +749,7 @@ function StudentDashboard() {
       </div>
 
       {/* Status Badges Section */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8 print:hidden">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8 print:hidden">
         {/* Verification Status Card */}
         <div className="bg-white border border-gray-200 rounded-xl p-6 shadow-sm relative overflow-hidden flex flex-col justify-between">
           <div>
@@ -757,6 +774,25 @@ function StudentDashboard() {
           {student.registrationStatus === 'Approved' && (
             <p className="text-xs text-gray-500 mt-4 font-semibold">Your details are verified. Logs can be recorded by your manager.</p>
           )}
+        </div>
+
+        {/* Faculty Sign-off Card */}
+        <div className="bg-white border border-gray-200 rounded-xl p-6 shadow-sm relative overflow-hidden flex flex-col justify-between">
+          <div>
+            <h3 className="text-xs uppercase font-bold text-gray-400 tracking-wider mb-2">Faculty Final Sign-off</h3>
+            <div className="flex items-center gap-2">
+              {student.finalSignOff === 'completed' ? (
+                <span className="px-3 py-1 bg-green-50 text-green-700 rounded-full font-bold text-xs border border-green-200 uppercase">Faculty Sign-off: Completed</span>
+              ) : (
+                <span className="px-3 py-1 bg-red-50 text-red-700 rounded-full font-bold text-xs border border-red-200 uppercase">Faculty Sign-off: Pending</span>
+              )}
+            </div>
+          </div>
+          <p className="text-xs text-gray-500 mt-4 font-semibold leading-relaxed">
+            {student.finalSignOff === 'completed'
+              ? "Verified: Your assigned faculty reviewer has verified and signed off your internship portfolio."
+              : "Pending: Your internship is not fully signed off until the faculty completes this verification."}
+          </p>
         </div>
 
         {/* Info Grid Card 2 */}
@@ -1004,6 +1040,7 @@ function FacultyDashboard() {
   const [showSignOffModal, setShowSignOffModal] = useState(false);
   const [signOffComments, setSignOffComments] = useState('');
   const [isSigningOff, setIsSigningOff] = useState(false);
+  const [signOffFilter, setSignOffFilter] = useState<'All' | 'Pending' | 'Completed'>('All');
 
   const generateReportSlotsForStudent = (stdData: StudentJoinedData) => {
     const slots = [];
@@ -1228,6 +1265,9 @@ function FacultyDashboard() {
   const reviewPending = assignedStudents.filter(s => s.student.registrationStatus === 'Review_Pending' || s.student.registrationStatus === 'Pending').length;
   const rejected = assignedStudents.filter(s => s.student.registrationStatus === 'Rejected').length;
 
+  const signOffPending = assignedStudents.filter(s => s.student.finalSignOff === 'pending').length;
+  const signOffCompleted = assignedStudents.filter(s => s.student.finalSignOff === 'completed').length;
+
   return (
     <div className="w-full relative p-4 sm:p-10 lg:p-12 bg-white">
       
@@ -1240,7 +1280,7 @@ function FacultyDashboard() {
       </div>
 
       {/* Stats row */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-6 mb-8">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-6 mb-6">
         <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 text-center">
           <div className="text-xs uppercase font-bold text-gray-400">Total Students</div>
           <div className="text-3xl font-black text-gray-900 mt-1">{total}</div>
@@ -1259,6 +1299,46 @@ function FacultyDashboard() {
         </div>
       </div>
 
+      {/* Faculty Sign-off Stats Row */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-8">
+        <div className="bg-red-50/50 border border-red-100 rounded-xl p-4 flex justify-between items-center">
+          <div>
+            <div className="text-xs uppercase font-bold text-red-700/70">Pending Faculty Sign-offs</div>
+            <div className="text-2xl font-black text-red-700 mt-1">{signOffPending}</div>
+          </div>
+          <span className="text-2xl">⏳</span>
+        </div>
+        <div className="bg-emerald-50 border border-emerald-100 rounded-xl p-4 flex justify-between items-center">
+          <div>
+            <div className="text-xs uppercase font-bold text-emerald-700/70">Completed Faculty Sign-offs</div>
+            <div className="text-2xl font-black text-emerald-800 mt-1">{signOffCompleted}</div>
+          </div>
+          <span className="text-2xl">✅</span>
+        </div>
+      </div>
+
+      {/* Filter and Search controls */}
+      <div className="flex flex-col sm:flex-row justify-between items-center bg-gray-50 border border-gray-200 p-4 rounded-xl mb-6 gap-4">
+        <div>
+          <span className="text-xs font-bold text-gray-700 uppercase tracking-wider block mb-1.5">Filter by Faculty Sign-off Status</span>
+          <div className="flex gap-2">
+            {(['All', 'Pending', 'Completed'] as const).map((status) => (
+              <button
+                key={status}
+                onClick={() => setSignOffFilter(status)}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  signOffFilter === status
+                    ? 'bg-[#B21B1C] text-white shadow-sm'
+                    : 'bg-white border border-gray-200 text-gray-600 hover:bg-gray-100'
+                }`}
+              >
+                {status}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
       {/* Students list */}
       <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
         <div className="overflow-x-auto">
@@ -1274,12 +1354,22 @@ function FacultyDashboard() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 text-sm text-gray-700">
-              {assignedStudents.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-12 text-center text-gray-400 italic">No students allocated to you.</td>
-                </tr>
-              ) : (
-                assignedStudents.map((s) => {
+              {(() => {
+                const filtered = assignedStudents.filter(s => {
+                  if (signOffFilter === 'Pending') return s.student.finalSignOff === 'pending';
+                  if (signOffFilter === 'Completed') return s.student.finalSignOff === 'completed';
+                  return true;
+                });
+
+                if (filtered.length === 0) {
+                  return (
+                    <tr>
+                      <td colSpan={6} className="py-12 text-center text-gray-400 italic">No students allocated to you matching the filter.</td>
+                    </tr>
+                  );
+                }
+
+                return filtered.map((s) => {
                   const slots = generateReportSlotsForStudent(s);
                   const totalReports = slots.length;
                   const completedReports = s.reports?.taskLogs?.length || 0;
@@ -1301,12 +1391,15 @@ function FacultyDashboard() {
                           {(s.student.registrationStatus === 'Pending' || s.student.registrationStatus === 'Review_Pending') && (
                             <span className="px-2 py-0.5 bg-yellow-50 text-yellow-700 border border-yellow-200 rounded text-[10px] font-bold uppercase">Pending Review</span>
                           )}
-                          {s.student.finalSignOff === 'Approved' ? (
-                            <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 border border-emerald-300 rounded text-[10px] font-bold uppercase">✓ Signed Off</span>
+                          
+                          {s.student.finalSignOff === 'completed' ? (
+                            <span className="px-2 py-0.5 bg-green-50 text-green-700 border border-green-200 rounded text-[10px] font-bold uppercase">Faculty Sign-off: Completed</span>
                           ) : (
-                            progressPercent === 100 && (
-                              <span className="px-2 py-0.5 bg-blue-50 text-blue-700 border border-blue-200 rounded text-[10px] font-bold uppercase">100% Completed</span>
-                            )
+                            <span className="px-2 py-0.5 bg-red-50 text-red-700 border border-red-200 rounded text-[10px] font-bold uppercase">Faculty Sign-off: Pending</span>
+                          )}
+
+                          {s.student.finalSignOff !== 'completed' && progressPercent === 100 && (
+                            <span className="px-2 py-0.5 bg-blue-50 text-blue-700 border border-blue-200 rounded text-[10px] font-bold uppercase">100% Completed</span>
                           )}
                         </div>
                       </td>
@@ -1314,7 +1407,7 @@ function FacultyDashboard() {
                         <Button variant="secondary" className="px-3 py-1.5 text-xs font-bold" onClick={() => setSelectedStudent(s)}>
                           View Details
                         </Button>
-                        {s.student.registrationStatus === 'Approved' && progressPercent === 100 && s.student.finalSignOff !== 'Approved' && (
+                        {s.student.registrationStatus === 'Approved' && progressPercent === 100 && s.student.finalSignOff !== 'completed' && (
                           <Button className="px-3 py-1.5 text-xs font-bold bg-green-600 hover:bg-green-700 text-white animate-pulse" onClick={() => handleOpenSignOff(s)}>
                             Sign Off
                           </Button>
@@ -1325,8 +1418,8 @@ function FacultyDashboard() {
                       </td>
                     </tr>
                   );
-                })
-              )}
+                });
+              })()}
             </tbody>
           </table>
         </div>
@@ -1476,7 +1569,7 @@ function FacultyDashboard() {
                 const totalReports = slots.length;
                 const completedReports = selectedStudent.reports?.taskLogs?.length || 0;
                 const progressPercent = totalReports > 0 ? Math.round((completedReports / totalReports) * 100) : 0;
-                return progressPercent === 100 && selectedStudent.student.finalSignOff !== 'Approved';
+                return progressPercent === 100 && selectedStudent.student.finalSignOff !== 'completed';
               })() && (
                 <Button className="px-4 py-2 text-xs font-bold bg-green-600 hover:bg-green-700 text-white animate-pulse" onClick={() => handleOpenSignOff(selectedStudent)}>
                   Sign Off Internship
@@ -1985,6 +2078,7 @@ function AdminDashboard() {
   const [programFilter, setProgramFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [specFilter, setSpecFilter] = useState('');
+  const [signOffFilter, setSignOffFilter] = useState('');
   
   // Settings
   const [settings, setSettings] = useState<Record<string, string>>({});
@@ -2086,7 +2180,7 @@ function AdminDashboard() {
       headers = [
         'name', 'roll_no', 'email', 'mobile', 'program', 'admission_year', 'section',
         'specialisation', 'company', 'designation', 'offer_letter_url', 'start_date',
-        'end_date', 'reporting_frequency', 'manager_name', 'manager_designation',
+        'end_date', 'reporting_frequency', 'faculty_signoff_status', 'manager_name', 'manager_designation',
         'manager_email', 'manager_phone', 'hr_name', 'hr_email', 'hr_phone'
       ];
     } else if (moduleName === 'faculty') {
@@ -2133,7 +2227,8 @@ function AdminDashboard() {
         search,
         program: programFilter,
         status: statusFilter,
-        specialisation: specFilter
+        specialisation: specFilter,
+        signOff: signOffFilter
       });
       const res = await authFetch(`/api/admin/students?${queryParams}`);
       const result = await res.json();
@@ -2369,7 +2464,7 @@ function AdminDashboard() {
     } else if (activeTab === 'admins') {
       fetchAdmins();
     }
-  }, [activeTab, page, search, programFilter, statusFilter, specFilter, auditPage, auditSearch]);
+  }, [activeTab, page, search, programFilter, statusFilter, specFilter, signOffFilter, auditPage, auditSearch]);
 
   const handleUpdateSettings = async () => {
     setIsSavingSettings(true);
@@ -2478,7 +2573,7 @@ function AdminDashboard() {
           ) : (
             <>
               {/* Summary card widgets */}
-              <div className="grid grid-cols-2 lg:grid-cols-6 gap-6">
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-6">
                 <div className="bg-gray-50 rounded-xl p-4 border border-gray-200 text-center">
                   <div className="text-[10px] font-black text-gray-400 uppercase">Total Students</div>
                   <div className="text-3xl font-black text-gray-950 mt-1">{stats.totalStudents}</div>
@@ -2502,6 +2597,14 @@ function AdminDashboard() {
                 <div className="bg-red-50 rounded-xl p-4 border border-red-100 text-center">
                   <div className="text-[10px] font-black text-red-700/60 uppercase">BBA / MBA Pool</div>
                   <div className="text-lg font-black text-red-700 mt-2">{stats.programDistribution.BBA || 0} / {stats.programDistribution.MBA || 0}</div>
+                </div>
+                <div className="bg-pink-50 rounded-xl p-4 border border-pink-100 text-center">
+                  <div className="text-[10px] font-black text-pink-700/60 uppercase">Sign-offs Pending</div>
+                  <div className="text-3xl font-black text-pink-700 mt-1">{stats.signOffPending || 0}</div>
+                </div>
+                <div className="bg-emerald-50 rounded-xl p-4 border border-emerald-100 text-center">
+                  <div className="text-[10px] font-black text-emerald-700/60 uppercase">Sign-offs Completed</div>
+                  <div className="text-3xl font-black text-emerald-700 mt-1">{stats.signOffCompleted || 0}</div>
                 </div>
               </div>
 
@@ -2580,7 +2683,7 @@ function AdminDashboard() {
           </div>
           
           {/* Controls Bar */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-6 gap-4">
             <div className="col-span-1 sm:col-span-2">
               <Input
                 placeholder="Search Student Name / Roll No / Email..."
@@ -2615,6 +2718,15 @@ function AdminDashboard() {
             >
               <option value="">All Specialisations</option>
               {specialisations.map(s => <option key={s.name} value={s.name}>{s.name}</option>)}
+            </select>
+            <select
+              className="bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm outline-none cursor-pointer"
+              value={signOffFilter}
+              onChange={e => { setSignOffFilter(e.target.value); setPage(1); }}
+            >
+              <option value="">All Sign-offs</option>
+              <option value="pending">Pending</option>
+              <option value="completed">Completed</option>
             </select>
           </div>
 
@@ -2656,9 +2768,20 @@ function AdminDashboard() {
                         <td className="py-4 px-6 text-xs font-extrabold">{s.program}</td>
                         <td className="py-4 px-6 text-xs font-bold text-gray-500">{s.specialisation}</td>
                         <td className="py-4 px-6">
-                          {s.registrationStatus === 'Approved' && <span className="px-2 py-0.5 bg-green-50 text-green-700 border border-green-200 text-[10px] font-bold rounded uppercase">Approved</span>}
-                          {s.registrationStatus === 'Rejected' && <span className="px-2 py-0.5 bg-red-50 text-red-700 border border-red-200 text-[10px] font-bold rounded uppercase">Rejected</span>}
-                          {(s.registrationStatus === 'Pending' || s.registrationStatus === 'Review_Pending') && <span className="px-2 py-0.5 bg-yellow-50 text-yellow-700 border border-yellow-200 text-[10px] font-bold rounded uppercase">Review Pending</span>}
+                          <div className="flex flex-col gap-1.5 items-start">
+                            <div>
+                              {s.registrationStatus === 'Approved' && <span className="px-2 py-0.5 bg-green-50 text-green-700 border border-green-200 text-[10px] font-bold rounded uppercase">Approved</span>}
+                              {s.registrationStatus === 'Rejected' && <span className="px-2 py-0.5 bg-red-50 text-red-700 border border-red-200 text-[10px] font-bold rounded uppercase">Rejected</span>}
+                              {(s.registrationStatus === 'Pending' || s.registrationStatus === 'Review_Pending') && <span className="px-2 py-0.5 bg-yellow-50 text-yellow-700 border border-yellow-200 text-[10px] font-bold rounded uppercase">Review Pending</span>}
+                            </div>
+                            <div>
+                              {s.finalSignOff === 'completed' ? (
+                                <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold rounded uppercase">Sign-off: Completed</span>
+                              ) : (
+                                <span className="px-2 py-0.5 bg-pink-50 text-pink-700 border border-pink-200 text-[10px] font-bold rounded uppercase">Sign-off: Pending</span>
+                              )}
+                            </div>
+                          </div>
                         </td>
                         <td className="py-4 px-6 text-right whitespace-nowrap">
                           <div className="flex justify-end gap-2">
@@ -3128,7 +3251,8 @@ function AdminDashboard() {
                   { label: 'Company & Designation', value: `${selectedStudent.student.company} — ${selectedStudent.student.designation}` },
                   { label: 'Joining & End Date', value: `${selectedStudent.student.startDate} to ${selectedStudent.student.endDate}` },
                   { label: 'Reporting Frequency', value: selectedStudent.student.reportingFrequency },
-                  { label: 'Verification Status', value: selectedStudent.student.registrationStatus }
+                  { label: 'Verification Status', value: selectedStudent.student.registrationStatus },
+                  { label: 'Faculty Sign-off Status', value: selectedStudent.student.finalSignOff === 'completed' ? 'Completed' : 'Pending' }
                 ].map((item) => (
                   <div key={item.label} className="border-b border-gray-50 py-2">
                     <div className="text-[10px] font-black text-gray-400 uppercase">{item.label}</div>

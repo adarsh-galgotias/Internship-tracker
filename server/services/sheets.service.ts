@@ -345,7 +345,7 @@ function rowToStudent(row: any) {
     submittedAfterDeadline: row.get('Submitted_After_Deadline') === 'TRUE' || row.get('Submitted_After_Deadline') === 'true' || row.get('Submitted_After_Deadline') === 'Yes',
     createdAt: row.get('Created_At'),
     updatedAt: row.get('Updated_At'),
-    finalSignOff: row.get('Final_Sign_Off') || ''
+    finalSignOff: (row.get('Final_Sign_Off') === 'completed' || row.get('Final_Sign_Off') === 'Completed' || row.get('Final_Sign_Off') === 'Approved') ? 'completed' : 'pending'
   };
 }
 
@@ -373,7 +373,8 @@ export async function createStudent(data: any): Promise<void> {
     Assigned_Faculty_ID: data.assignedFacultyId || '',
     Submitted_After_Deadline: data.submittedAfterDeadline ? 'Yes' : 'No',
     Created_At: getISTTimestamp(),
-    Updated_At: getISTTimestamp()
+    Updated_At: getISTTimestamp(),
+    Final_Sign_Off: data.finalSignOff || 'pending'
   };
 
   await writeQueue.enqueue(() => sheet.addRow(newRow), 'createStudent');
@@ -399,6 +400,7 @@ export async function registerStudentAtomic(data: {
   reportingFrequency: string;
   registrationStatus?: string;
   submittedAfterDeadline: boolean;
+  finalSignOff?: string;
   
   managerName?: string;
   managerDesignation?: string;
@@ -460,7 +462,8 @@ export async function registerStudentAtomic(data: {
       Assigned_Faculty_ID: '',
       Submitted_After_Deadline: data.submittedAfterDeadline ? 'Yes' : 'No',
       Created_At: getISTTimestamp(),
-      Updated_At: getISTTimestamp()
+      Updated_At: getISTTimestamp(),
+      Final_Sign_Off: data.finalSignOff || 'pending'
     });
 
     // 2. Insert Manager Details Row
@@ -848,6 +851,9 @@ export async function getAllStudents(page = 1, limit = 25, filters?: any): Promi
     }
     if (filters.specialisation) {
       students = students.filter(s => s.specialisation === filters.specialisation);
+    }
+    if (filters.signOff) {
+      students = students.filter(s => s.finalSignOff === filters.signOff);
     }
     if (filters.search) {
       const q = filters.search.toLowerCase();

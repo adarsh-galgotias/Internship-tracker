@@ -41,7 +41,7 @@ router.get('/export/students', async (req: AuthenticatedRequest, res: Response) 
       'Student_ID', 'Name', 'Roll_No', 'Email', 'Mobile', 'Program', 'Admission_Year',
       'Section', 'Specialisation', 'Company', 'Designation', 'Offer_Letter_URL',
       'Start_Date', 'End_Date', 'Reporting_Frequency', 'Registration_Status',
-      'Assigned_Faculty_ID', 'Submitted_After_Deadline', 'Manager_Name',
+      'Assigned_Faculty_ID', 'Submitted_After_Deadline', 'Faculty Sign-off Status', 'Manager_Name',
       'Manager_Designation', 'Manager_Email', 'Manager_Phone', 'HR_Name',
       'HR_Email', 'HR_Phone', 'Created_At', 'Updated_At'
     ];
@@ -72,6 +72,7 @@ router.get('/export/students', async (req: AuthenticatedRequest, res: Response) 
         s.get('Registration_Status') || '',
         s.get('Assigned_Faculty_ID') || '',
         s.get('Submitted_After_Deadline') || '',
+        (s.get('Final_Sign_Off') === 'completed' || s.get('Final_Sign_Off') === 'Completed' || s.get('Final_Sign_Off') === 'Approved') ? 'Completed' : 'Pending',
         mgr ? (mgr.get('Manager_Name') || '') : '',
         mgr ? (mgr.get('Manager_Designation') || '') : '',
         mgr ? (mgr.get('Manager_Email') || '') : '',
@@ -169,7 +170,7 @@ router.get('/export/allocations', async (req: AuthenticatedRequest, res: Respons
       facultySheet.getRows()
     ]);
 
-    const headers = ['Student_ID', 'Student_Name', 'Roll_No', 'Student_Email', 'Specialisation', 'Assigned_Faculty_ID', 'Faculty_Name', 'Faculty_Email'];
+    const headers = ['Student_ID', 'Student_Name', 'Roll_No', 'Student_Email', 'Specialisation', 'Assigned_Faculty_ID', 'Faculty_Name', 'Faculty_Email', 'Faculty Sign-off Status'];
     const csvRows = [headers];
 
     for (const s of students) {
@@ -184,7 +185,8 @@ router.get('/export/allocations', async (req: AuthenticatedRequest, res: Respons
         s.get('Specialisation') || '',
         facultyId,
         fac ? (fac.get('Faculty_Name') || '') : '',
-        fac ? (fac.get('Faculty_Email') || '') : ''
+        fac ? (fac.get('Faculty_Email') || '') : '',
+        (s.get('Final_Sign_Off') === 'completed' || s.get('Final_Sign_Off') === 'Completed' || s.get('Final_Sign_Off') === 'Approved') ? 'Completed' : 'Pending'
       ]);
     }
 
@@ -278,6 +280,10 @@ router.post('/import/students', async (req: AuthenticatedRequest, res: Response)
           reportingFrequency: reportingFrequency || 'Bi-Weekly',
           registrationStatus: 'Approved', // Auto-approved on admin import
           submittedAfterDeadline: false,
+          finalSignOff: (() => {
+            const rawStatus = row[colIndex('Faculty Sign-off Status')] || row[colIndex('faculty_signoff_status')] || row[colIndex('faculty_sign_off_status')] || '';
+            return (rawStatus.toLowerCase() === 'completed' || rawStatus.toLowerCase() === 'approved') ? 'completed' : 'pending';
+          })(),
           managerName,
           managerDesignation,
           managerEmail,
