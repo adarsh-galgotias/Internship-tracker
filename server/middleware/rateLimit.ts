@@ -1,6 +1,6 @@
 import rateLimit from 'express-rate-limit';
 
-const isDev = process.env.NODE_ENV !== 'production';
+const isDev = process.env.NODE_ENV !== 'production' && process.env.RENDER !== 'true';
 
 // Helper to determine if an IP or Host header is local
 const isLocalIp = (ip: string, host?: string): boolean => {

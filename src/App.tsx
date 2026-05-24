@@ -240,6 +240,31 @@ function Layout() {
                 setIsError(true);
                 return;
               }
+              if (newPassword.length < 8) {
+                setMessage('Password must be at least 8 characters.');
+                setIsError(true);
+                return;
+              }
+              if (!/[A-Z]/.test(newPassword)) {
+                setMessage('Password must contain at least one uppercase letter (A-Z).');
+                setIsError(true);
+                return;
+              }
+              if (!/[a-z]/.test(newPassword)) {
+                setMessage('Password must contain at least one lowercase letter (a-z).');
+                setIsError(true);
+                return;
+              }
+              if (!/\d/.test(newPassword)) {
+                setMessage('Password must contain at least one number (0-9).');
+                setIsError(true);
+                return;
+              }
+              if (!/[!@#$%^&*(),.?":{}|<>]/.test(newPassword)) {
+                setMessage('Password must contain at least one special character.');
+                setIsError(true);
+                return;
+              }
               setChanging(true);
               setMessage('');
               try {

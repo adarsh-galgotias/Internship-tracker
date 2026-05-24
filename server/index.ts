@@ -1,5 +1,6 @@
 import express from 'express';
 import path from 'path';
+import fs from 'fs';
 import { createServer as createViteServer } from 'vite';
 import helmet from 'helmet';
 import cors from 'cors';
@@ -7,6 +8,9 @@ import { google } from 'googleapis';
 import { JWT } from 'google-auth-library';
 import * as dotenv from 'dotenv';
 dotenv.config();
+
+const isProduction = process.env.NODE_ENV === 'production' || process.env.RENDER === 'true';
+
 
 // Ensure sensitive environment variables are loaded
 const SENSITIVE_KEYS = ['GOOGLE_SERVICE_ACCOUNT_EMAIL', 'GOOGLE_PRIVATE_KEY', 'GOOGLE_SHEET_ID', 'JWT_SECRET'];
@@ -45,7 +49,7 @@ async function startServer() {
   app.use(
     helmet({
       contentSecurityPolicy:
-        process.env.NODE_ENV === 'production'
+        isProduction
           ? undefined
           : false
     })
@@ -75,7 +79,7 @@ async function startServer() {
       const isAllowedExplicitly = allowedOrigins.includes(origin);
       const isSameOrigin = host && (origin === `https://${host}` || origin === `http://${host}`);
 
-      if (isAllowedExplicitly || isSameOrigin || process.env.NODE_ENV !== 'production') {
+      if (isAllowedExplicitly || isSameOrigin || !isProduction) {
         corsOptions.origin = true;
       } else {
         console.warn(`CORS blocked origin: ${origin} (Host: ${host})`);
@@ -252,13 +256,32 @@ async function startServer() {
   }
 
   // 7. Serves SPA client bundle or handles development Vite middleware
-  if (process.env.NODE_ENV !== 'production') {
+  if (!isProduction) {
     console.log('🚀 Running in DEVELOPMENT mode. Starting Vite middleware...');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa'
     });
     app.use(vite.middlewares);
+
+    // Wildcard fallback to serve index.html via Vite transform for SPA routing in dev
+    app.get('*', async (req, res, next) => {
+      if (req.path.startsWith('/api/')) {
+        return next();
+      }
+      const url = req.originalUrl;
+      try {
+        let template = await fs.promises.readFile(
+          path.resolve(process.cwd(), 'index.html'),
+          'utf-8'
+        );
+        template = await vite.transformIndexHtml(url, template);
+        res.status(200).set({ 'Content-Type': 'text/html' }).end(template);
+      } catch (e) {
+        vite.ssrFixStacktrace(e as Error);
+        next(e);
+      }
+    });
   } else {
     console.log('📦 Running in PRODUCTION mode. Serving static assets...');
     const distPath = path.join(process.cwd(), 'dist');

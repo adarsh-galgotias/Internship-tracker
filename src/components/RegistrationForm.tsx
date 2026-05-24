@@ -462,6 +462,17 @@ export default function RegistrationForm() {
                 </button>
               }
             />
+            
+            <div className="sm:col-span-2 bg-gray-50 border border-gray-200 rounded-xl p-4 text-xs space-y-1.5">
+              <span className="font-bold text-gray-700 block mb-1 uppercase tracking-wider">Password Complexity Requirements:</span>
+              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-gray-500 font-semibold list-disc pl-4">
+                <li>Minimum 8 characters</li>
+                <li>At least one uppercase letter (A-Z)</li>
+                <li>At least one lowercase letter (a-z)</li>
+                <li>At least one number (0-9)</li>
+                <li className="sm:col-span-2">At least one special character (e.g. ! @ # $ % ^ & * ( ) , . ? " : { } | &lt; &gt;)</li>
+              </ul>
+            </div>
           </div>
         </div>
 

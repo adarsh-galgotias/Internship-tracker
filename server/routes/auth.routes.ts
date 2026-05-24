@@ -172,7 +172,7 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
       reasonComment: isLate ? 'Registration submitted after deadline (late approval allowed)' : 'Normal registration'
     });
 
-      const isDev = process.env.NODE_ENV === 'development';
+      const isDev = process.env.NODE_ENV !== 'production' && process.env.RENDER !== 'true';
 
       res.status(201).json({
         success: true,
@@ -389,7 +389,7 @@ router.post('/forgot-password', authLimiter, async (req: Request, res: Response)
     res.json({
       success: true,
       message: 'If the email is registered, a password reset link has been sent.',
-      devResetLink: (!emailSent && process.env.NODE_ENV === 'development') ? `${baseUrl}/reset-password?token=${resetToken}` : undefined
+      devResetLink: (!emailSent && process.env.NODE_ENV !== 'production' && process.env.RENDER !== 'true') ? `${baseUrl}/reset-password?token=${resetToken}` : undefined
     });
 
   } catch (error: any) {
@@ -423,6 +423,12 @@ router.post('/reset-password', authLimiter, async (req: Request, res: Response) 
       return res.status(400).json({
         success: false,
         message: 'Password must be at least 8 characters long.'
+      });
+    }
+    if (!/[A-Z]/.test(newPassword) || !/[a-z]/.test(newPassword) || !/\d/.test(newPassword) || !/[!@#$%^&*(),.?":{}|<>]/.test(newPassword)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password must contain uppercase, lowercase, number, and a special character.'
       });
     }
 

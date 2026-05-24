@@ -82,7 +82,7 @@ function getTransporter() {
 }
 
 export async function sendNotification(to: string, subject: string, htmlBody: string): Promise<boolean> {
-  const isProduction = process.env.NODE_ENV === 'production';
+  const isProduction = process.env.NODE_ENV === 'production' || process.env.RENDER === 'true';
   if (isProduction) {
     console.log(`✉️ Running in production on Render. Queueing email [${subject}] to [${to}] in Google Sheets.`);
     return queueEmail(to, subject, htmlBody);

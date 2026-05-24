@@ -31,6 +31,22 @@ export default function ResetPassword() {
       setError('Password must be at least 8 characters long.');
       return;
     }
+    if (!/[A-Z]/.test(newPassword)) {
+      setError('Password must contain at least one uppercase letter (A-Z).');
+      return;
+    }
+    if (!/[a-z]/.test(newPassword)) {
+      setError('Password must contain at least one lowercase letter (a-z).');
+      return;
+    }
+    if (!/\d/.test(newPassword)) {
+      setError('Password must contain at least one number (0-9).');
+      return;
+    }
+    if (!/[!@#$%^&*(),.?":{}|<>]/.test(newPassword)) {
+      setError('Password must contain at least one special character.');
+      return;
+    }
 
     setLoading(true);
     setError('');
@@ -131,6 +147,17 @@ export default function ResetPassword() {
                   </button>
                 }
               />
+
+              <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 text-xs space-y-1.5 text-left">
+                <span className="font-bold text-gray-700 block mb-1 uppercase tracking-wider">Password Complexity Requirements:</span>
+                <ul className="grid grid-cols-1 gap-y-1 text-gray-500 font-semibold list-disc pl-4">
+                  <li>Minimum 8 characters</li>
+                  <li>At least one uppercase letter (A-Z)</li>
+                  <li>At least one lowercase letter (a-z)</li>
+                  <li>At least one number (0-9)</li>
+                  <li>At least one special character (e.g. ! @ # $ % ^ & * ( ) , . ? " : &#123; &#125; | &lt; &gt;)</li>
+                </ul>
+              </div>
 
               {error && (
                 <div className="bg-red-50 border border-red-200 text-[#B21B1C] text-xs font-semibold px-4 py-3 rounded-md">
