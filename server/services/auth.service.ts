@@ -1,6 +1,9 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
+import * as dotenv from 'dotenv';
+
+dotenv.config();
 
 const debugKeys = ['JWT_SECRET', 'GOOGLE_SERVICE_ACCOUNT_EMAIL', 'GOOGLE_SHEET_ID', 'ADMIN_EMAIL', 'ADMIN_PASSWORD', 'EMAIL_USER'];
 debugKeys.forEach(k => {
