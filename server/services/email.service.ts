@@ -33,11 +33,7 @@ function escapeHtml(unsafe: string): string {
 }
 
 export function getBaseUrl(req: any): string {
-  const configAppUrl = cleanEnvValue(process.env.APP_URL);
-  if (configAppUrl && !configAppUrl.includes('localhost') && !configAppUrl.includes('127.0.0.1')) {
-    return cleanBaseUrl(configAppUrl);
-  }
-  // Fallback to request host dynamically
+  // 1. If we have a request context, prioritize it to guarantee accuracy based on user's current session
   if (req) {
     const protocol = req.protocol || 'http';
     const host = req.get ? req.get('host') : (req.headers?.host || '');
@@ -45,7 +41,14 @@ export function getBaseUrl(req: any): string {
       return `${protocol}://${host}`;
     }
   }
-  return cleanBaseUrl(configAppUrl) || 'http://localhost:3000';
+
+  // 2. Fallback to configured APP_URL
+  const configAppUrl = cleanEnvValue(process.env.APP_URL);
+  if (configAppUrl) {
+    return cleanBaseUrl(configAppUrl);
+  }
+
+  return 'http://localhost:3000';
 }
 
 function getTransporter() {
