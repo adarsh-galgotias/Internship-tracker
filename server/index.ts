@@ -17,13 +17,22 @@ for (const key of SENSITIVE_KEYS) {
   }
 }
 
+const CRITICAL_VARS = ['GOOGLE_SERVICE_ACCOUNT_EMAIL', 'GOOGLE_PRIVATE_KEY', 'GOOGLE_SHEET_ID', 'JWT_SECRET', 'ADMIN_EMAIL', 'ADMIN_PASSWORD'];
+for (const varName of CRITICAL_VARS) {
+  if (!process.env[varName]) {
+    console.error(`🔴 Critical environment variable ${varName} is missing. Exiting.`);
+    process.exit(1);
+  }
+}
+
 import { initializeSheets, isGoogleSheetsConfigured } from './services/sheets.service';
-import { apiLimiter } from './middleware/rateLimit';
+import { apiLimiter, readLimiter, writeLimiter } from './middleware/rateLimit';
 import authRoutes from './routes/auth.routes';
 import studentRoutes from './routes/student.routes';
 import adminRoutes from './routes/admin.routes';
 import facultyRoutes from './routes/faculty.routes';
 import managerRoutes from './routes/manager.routes';
+import csvRoutes from './routes/csv.routes';
 
 async function startServer() {
   const app = express();
@@ -65,9 +74,8 @@ async function startServer() {
     } else {
       const isAllowedExplicitly = allowedOrigins.includes(origin);
       const isSameOrigin = host && (origin === `https://${host}` || origin === `http://${host}`);
-      const isRenderSubdomain = origin.endsWith('.onrender.com');
 
-      if (isAllowedExplicitly || isSameOrigin || isRenderSubdomain || process.env.NODE_ENV !== 'production') {
+      if (isAllowedExplicitly || isSameOrigin || process.env.NODE_ENV !== 'production') {
         corsOptions.origin = true;
       } else {
         console.warn(`CORS blocked origin: ${origin} (Host: ${host})`);
@@ -83,6 +91,13 @@ async function startServer() {
 
   // 4. Rate limiting for all API routes
   app.use('/api', apiLimiter);
+  app.use('/api', (req, res, next) => {
+    if (req.method === 'GET') {
+      return readLimiter(req, res, next);
+    } else {
+      return writeLimiter(req, res, next);
+    }
+  });
 
   // 5. Auth / reset password fallback check
   const GOOGLE_SERVICE_ACCOUNT_EMAIL = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
@@ -181,6 +196,7 @@ async function startServer() {
   app.use('/api/admin', adminRoutes);
   app.use('/api/faculty', facultyRoutes);
   app.use('/api/manager', managerRoutes);
+  app.use('/api/csv', csvRoutes);
 
   // Initialize sheets database schemas
   await initializeSheets();
@@ -193,7 +209,7 @@ async function startServer() {
       const { hashPassword, comparePassword } = await import('./services/auth.service');
       
       const adminExists = await findUserByEmail(adminEmail);
-      const adminPassword = process.env.ADMIN_PASSWORD || 'AdminPass123!';
+      const adminPassword = process.env.ADMIN_PASSWORD!;
       const hashed = await hashPassword(adminPassword);
       
       if (!adminExists) {
@@ -207,7 +223,7 @@ async function startServer() {
           emailVerified: true,
           accountStatus: 'active'
         });
-        console.log(`✅ Default administrator account created successfully. Password synchronized to: ${adminPassword}`);
+        console.log('✅ Default administrator account created successfully.');
       } else {
         // Synchronize the password if it exists but the password hash in the sheet might be different/out of sync
         console.log(`🔑 Admin account exists, ensuring password matches environment config.`);

@@ -14,13 +14,16 @@ function getEnvCredentials() {
 }
 
 // Cache instances
-const studentsCache = new TTLCache<any>(60000); // 60s
-const usersCache = new TTLCache<any>(60000); // 60s
-const settingsCache = new TTLCache<any>(300000); // 300s
-const specialisationsCache = new TTLCache<any>(300000); // 300s
+const studentsCache = new TTLCache<any>(300000); // 5 min
+const studentByIdCache = new TTLCache<any>(300000); // 5 min
+const usersCache = new TTLCache<any>(300000); // 5 min
+const settingsCache = new TTLCache<any>(300000); // 5 min
+const specialisationsCache = new TTLCache<any>(300000); // 5 min
 
 export function clearUsersCache(): void {
   usersCache.clear();
+  studentsCache.clear();
+  studentByIdCache.clear();
 }
 
 // Get authenticated client
@@ -209,9 +212,15 @@ export async function findUserByEmail(email: string): Promise<any | null> {
     emailVerified: row.get('Email_Verified') === 'TRUE' || row.get('Email_Verified') === 'true',
     accountStatus: row.get('Account_Status'),
     lastLogin: row.get('Last_Login'),
-    createdAt: row.get('Created_At'),
-    _row: row // Reference to original row for updates
+    createdAt: row.get('Created_At')
   };
+
+  Object.defineProperty(user, '_row', {
+    value: row,
+    enumerable: false,
+    writable: true,
+    configurable: true
+  });
 
   usersCache.set(normalizedEmail, user);
   return user;
@@ -300,13 +309,18 @@ export async function findStudentByEmail(email: string): Promise<any | null> {
 }
 
 export async function findStudentById(id: string): Promise<any | null> {
+  const cached = studentByIdCache.get(id);
+  if (cached) return cached;
+
   const doc = await getDoc();
   const sheet = doc.sheetsByTitle['Students'];
   const rows = await sheet.getRows();
   const row = rows.find(r => r.get('Student_ID') === id);
   if (!row) return null;
 
-  return rowToStudent(row);
+  const student = rowToStudent(row);
+  studentByIdCache.set(id, student);
+  return student;
 }
 
 function rowToStudent(row: any) {
@@ -364,6 +378,133 @@ export async function createStudent(data: any): Promise<void> {
 
   await writeQueue.enqueue(() => sheet.addRow(newRow), 'createStudent');
   studentsCache.delete(data.email.toLowerCase().trim());
+  studentByIdCache.delete(data.studentId);
+}
+
+export async function registerStudentAtomic(data: {
+  studentId: string;
+  name: string;
+  rollNo: string;
+  email: string;
+  mobile: string;
+  program: string;
+  admissionYear: string;
+  section: string;
+  specialisation: string;
+  company: string;
+  designation: string;
+  offerLetterUrl: string;
+  startDate: string;
+  endDate: string;
+  reportingFrequency: string;
+  registrationStatus?: string;
+  submittedAfterDeadline: boolean;
+  
+  managerName?: string;
+  managerDesignation?: string;
+  managerEmail?: string;
+  managerPhone?: string;
+  detailsProvided: boolean;
+  
+  hrName?: string;
+  hrEmail?: string;
+  hrPhone?: string;
+  
+  passwordHash: string;
+}): Promise<void> {
+  const doc = await getDoc();
+  
+  await writeQueue.enqueue(async () => {
+    const studentsSheet = doc.sheetsByTitle['Students'];
+    const usersSheet = doc.sheetsByTitle['User_Accounts'];
+    
+    // Check duplicates inside the queue!
+    const studentRows = await studentsSheet.getRows();
+    const existingRoll = studentRows.find(
+      r => r.get('Roll_No')?.toLowerCase().trim() === data.rollNo.toLowerCase().trim()
+    );
+    if (existingRoll) {
+      const err = new Error('Roll number is already registered.');
+      (err as any).code = 'DUPLICATE_ROLL';
+      throw err;
+    }
+
+    const userRows = await usersSheet.getRows();
+    const existingUser = userRows.find(
+      r => r.get('Email')?.toLowerCase().trim() === data.email.toLowerCase().trim()
+    );
+    if (existingUser) {
+      const err = new Error('Email address is already registered.');
+      (err as any).code = 'DUPLICATE_EMAIL';
+      throw err;
+    }
+
+    // 1. Insert Student Row
+    await studentsSheet.addRow({
+      Student_ID: data.studentId,
+      Name: data.name,
+      Roll_No: data.rollNo,
+      Email: data.email.toLowerCase().trim(),
+      Mobile: data.mobile,
+      Program: data.program,
+      Admission_Year: data.admissionYear,
+      Section: data.section,
+      Specialisation: data.specialisation,
+      Company: data.company,
+      Designation: data.designation,
+      Offer_Letter_URL: data.offerLetterUrl,
+      Start_Date: data.startDate,
+      End_Date: data.endDate,
+      Reporting_Frequency: data.reportingFrequency,
+      Registration_Status: data.registrationStatus || 'Review_Pending',
+      Assigned_Faculty_ID: '',
+      Submitted_After_Deadline: data.submittedAfterDeadline ? 'Yes' : 'No',
+      Created_At: getISTTimestamp(),
+      Updated_At: getISTTimestamp()
+    });
+
+    // 2. Insert Manager Details Row
+    const managerSheet = doc.sheetsByTitle['Manager_Details'];
+    await managerSheet.addRow({
+      Student_ID: data.studentId,
+      Manager_Name: data.managerName || '',
+      Manager_Designation: data.managerDesignation || '',
+      Manager_Email: (data.managerEmail || '').toLowerCase().trim(),
+      Manager_Phone: data.managerPhone || '',
+      Details_Provided: data.detailsProvided ? 'TRUE' : 'FALSE',
+      Updated_By: 'Student',
+      Updated_At: getISTTimestamp()
+    });
+
+    // 3. Insert HR Details Row
+    const hrSheet = doc.sheetsByTitle['HR_Details'];
+    await hrSheet.addRow({
+      Student_ID: data.studentId,
+      HR_Name: data.hrName || '',
+      HR_Email: (data.hrEmail || '').toLowerCase().trim(),
+      HR_Phone: data.hrPhone || '',
+      Created_At: getISTTimestamp()
+    });
+
+    // 4. Insert User Account Row
+    await usersSheet.addRow({
+      User_ID: data.studentId,
+      Email: data.email.toLowerCase().trim(),
+      Password_Hash: data.passwordHash,
+      Role: 'student',
+      Display_Name: data.name,
+      Email_Verified: 'FALSE',
+      Account_Status: 'pending_verification',
+      Last_Login: '',
+      Created_At: getISTTimestamp()
+    });
+
+  }, 'registerStudentAtomic');
+
+  // Invalidate caches
+  studentsCache.delete(data.email.toLowerCase().trim());
+  usersCache.delete(data.email.toLowerCase().trim());
+  studentByIdCache.delete(data.studentId);
 }
 
 export async function updateStudentField(studentId: string, field: string, value: string): Promise<void> {
@@ -376,6 +517,7 @@ export async function updateStudentField(studentId: string, field: string, value
     row.set('Updated_At', getISTTimestamp());
     await writeQueue.enqueue(() => row.save(), 'updateStudentField');
     studentsCache.clear(); // Invalidate
+    studentByIdCache.clear();
   }
 }
 
@@ -451,12 +593,19 @@ export async function getVerificationStatus(studentId: string): Promise<any | nu
   const rows = await sheet.getRows();
   const row = rows.find(r => r.get('Student_ID') === studentId);
   if (!row) return null;
+  let rejectedFields: string[] = [];
+  try {
+    rejectedFields = JSON.parse(row.get('Rejected_Fields') || '[]');
+  } catch (e) {
+    console.warn(`⚠️ Failed to parse Rejected_Fields for student ${studentId}:`, e);
+  }
+
   return {
     verificationId: row.get('Verification_ID'),
     studentId: row.get('Student_ID'),
     facultyId: row.get('Faculty_ID'),
     status: row.get('Status'),
-    rejectedFields: JSON.parse(row.get('Rejected_Fields') || '[]'),
+    rejectedFields,
     rejectionComments: row.get('Rejection_Comments'),
     reviewedAt: row.get('Reviewed_At'),
     resubmittedAt: row.get('Resubmitted_At')

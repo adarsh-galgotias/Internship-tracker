@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { BrowserRouter, Routes, Route, Link, useNavigate, useLocation, Navigate } from 'react-router-dom';
-import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { AuthProvider, useAuth, authFetch } from './contexts/AuthContext';
 import RegistrationForm from './components/RegistrationForm';
 import Dashboard from './components/Dashboard';
 import ReportForm from './components/ReportForm';
@@ -98,6 +98,14 @@ function Layout() {
   const { user, logout } = useAuth();
   const isHome = location.pathname === '/';
 
+  const [showChangePassword, setShowChangePassword] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [changing, setChanging] = useState(false);
+  const [message, setMessage] = useState('');
+  const [isError, setIsError] = useState(false);
+
   const handleLogout = () => {
     logout();
     navigate('/login');
@@ -140,12 +148,20 @@ function Layout() {
                )}
 
                {user ? (
-                 <button
-                   onClick={handleLogout}
-                   className="px-3.5 py-1.5 bg-transparent border border-gray-400 text-white hover:bg-white/10 text-xs font-semibold rounded-md transition-colors cursor-pointer"
-                 >
-                   Logout
-                 </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => setShowChangePassword(true)}
+                      className="px-3.5 py-1.5 bg-transparent border border-gray-400 text-white hover:bg-white/10 text-xs font-semibold rounded-md transition-colors cursor-pointer"
+                    >
+                      Change Password
+                    </button>
+                    <button
+                      onClick={handleLogout}
+                      className="px-3.5 py-1.5 bg-transparent border border-gray-400 text-white hover:bg-white/10 text-xs font-semibold rounded-md transition-colors cursor-pointer"
+                    >
+                      Logout
+                    </button>
+                  </div>
                ) : (
                  location.pathname !== '/login' && (
                    <Link to="/login">
@@ -190,6 +206,123 @@ function Layout() {
           </Routes>
         </div>
       </main>
+
+      {showChangePassword && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-[9999]">
+          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 sm:p-8 space-y-6 relative border border-gray-200 animate-in fade-in duration-200">
+            <button 
+              onClick={() => {
+                setShowChangePassword(false);
+                setMessage('');
+              }}
+              className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 cursor-pointer"
+            >
+              <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+
+            <div className="text-center">
+              <h3 className="text-xl font-bold text-[#B21B1C]">Change Password</h3>
+              <p className="text-xs text-gray-500 mt-1">Update your password to keep your account secure.</p>
+            </div>
+
+            {message && (
+              <div className={`p-3 rounded-lg text-xs font-semibold border ${isError ? 'bg-red-50 border-red-200 text-[#B21B1C]' : 'bg-green-50 border-green-200 text-green-800'}`}>
+                {message}
+              </div>
+            )}
+
+            <form onSubmit={async (e) => {
+              e.preventDefault();
+              if (newPassword !== confirmPassword) {
+                setMessage('New passwords do not match.');
+                setIsError(true);
+                return;
+              }
+              setChanging(true);
+              setMessage('');
+              try {
+                const res = await authFetch('/api/auth/change-password', {
+                  method: 'POST',
+                  body: JSON.stringify({ currentPassword, newPassword, confirmPassword })
+                });
+                const result = await res.json();
+                if (res.ok && result.success) {
+                  setMessage('Password changed successfully!');
+                  setIsError(false);
+                  setCurrentPassword('');
+                  setNewPassword('');
+                  setConfirmPassword('');
+                  setTimeout(() => {
+                    setShowChangePassword(false);
+                    setMessage('');
+                  }, 1500);
+                } else {
+                  setMessage(result.message || 'Failed to update password.');
+                  setIsError(true);
+                }
+              } catch (err) {
+                setMessage('Network error. Please try again.');
+                setIsError(true);
+              } finally {
+                setChanging(false);
+              }
+            }} className="space-y-4 text-left">
+              <div>
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wide mb-1">Current Password</label>
+                <input 
+                  type="password" 
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-[#B21B1C] text-sm" 
+                  value={currentPassword}
+                  onChange={e => setCurrentPassword(e.target.value)}
+                  required
+                  disabled={changing}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wide mb-1">New Password</label>
+                <input 
+                  type="password" 
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-[#B21B1C] text-sm" 
+                  value={newPassword}
+                  onChange={e => setNewPassword(e.target.value)}
+                  required
+                  disabled={changing}
+                  minLength={8}
+                />
+                <p className="text-[10px] text-gray-500 mt-1">Min 8 characters, must include uppercase, lowercase, number, and special char.</p>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wide mb-1">Confirm New Password</label>
+                <input 
+                  type="password" 
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-[#B21B1C] text-sm" 
+                  value={confirmPassword}
+                  onChange={e => setConfirmPassword(e.target.value)}
+                  required
+                  disabled={changing}
+                />
+              </div>
+              <button 
+                type="submit" 
+                className="w-full py-2.5 bg-[#B21B1C] hover:bg-[#8F1215] text-white text-sm font-bold rounded-md shadow-md transition-colors cursor-pointer flex items-center justify-center gap-2"
+                disabled={changing}
+              >
+                {changing ? (
+                  <>
+                    <svg className="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                    </svg>
+                    Updating...
+                  </>
+                ) : 'Update Password'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

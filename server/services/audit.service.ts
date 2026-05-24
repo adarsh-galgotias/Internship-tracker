@@ -103,7 +103,7 @@ async function flushAuditBuffer(): Promise<void> {
         for (let i = 0; i < rowsToDelete; i++) {
           await existingRows[i].delete();
         }
-        console.log(`🔄 [AUDIT LOG ROTATION]: Removed ${rowsToDelete} oldest entries (cap: ${MAX_AUDIT_ROWS})`);
+        console.log(`🔄 [AUDIT LOG ROTATION]: Removed oldest ${rowsToDelete} entries (cap: ${MAX_AUDIT_ROWS})`);
       }
 
       // ── Batch insert ────────────────────────────────────────────
@@ -152,7 +152,24 @@ export function logAudit(params: AuditParams): void {
   }
 }
 
-// Flush remaining entries on process exit (graceful shutdown)
+// Graceful shutdown helpers
+const handleShutdown = async (signal: string) => {
+  console.log(`🔌 [AUDIT] Received ${signal}. Flushing remaining audit entries...`);
+  if (auditBuffer.length > 0) {
+    try {
+      await flushAuditBuffer();
+      console.log('✅ [AUDIT] Audit logs flushed successfully.');
+    } catch (e) {
+      console.error('❌ [AUDIT] Failed to flush audit logs during shutdown:', e);
+    }
+  }
+  process.exit(0);
+};
+
+process.on('SIGTERM', () => handleShutdown('SIGTERM'));
+process.on('SIGINT', () => handleShutdown('SIGINT'));
+
+// Flush remaining entries on process exit (fallback)
 process.on('beforeExit', () => {
   if (auditBuffer.length > 0) {
     console.log(`🔄 [AUDIT] Flushing ${auditBuffer.length} remaining audit entries before exit...`);

@@ -2,13 +2,23 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'fallback-super-secret-key-998877';
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET) {
+  console.error('❌ JWT_SECRET env variable is required. Exiting.');
+  process.exit(1);
+}
 
 export interface JWTPayload {
   userId: string;
   email: string;
   role: string;
   name: string;
+  type?: 'access';
+}
+
+export interface RefreshPayload {
+  userId: string;
+  type?: 'refresh';
 }
 
 export async function hashPassword(password: string): Promise<string> {
@@ -21,16 +31,20 @@ export async function comparePassword(password: string, hash: string): Promise<b
 }
 
 export function generateAccessToken(payload: JWTPayload): string {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: '1h' });
+  return jwt.sign({ ...payload, type: 'access' }, JWT_SECRET, { expiresIn: '1h' });
 }
 
 export function generateRefreshToken(payload: { userId: string }): string {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: '7d' });
+  return jwt.sign({ ...payload, type: 'refresh' }, JWT_SECRET, { expiresIn: '7d' });
 }
 
 export function verifyAccessToken(token: string): JWTPayload | null {
   try {
-    return jwt.verify(token, JWT_SECRET) as JWTPayload;
+    const decoded = jwt.verify(token, JWT_SECRET) as JWTPayload;
+    if (decoded.type !== 'access') {
+      return null;
+    }
+    return decoded;
   } catch {
     return null;
   }
@@ -38,7 +52,11 @@ export function verifyAccessToken(token: string): JWTPayload | null {
 
 export function verifyRefreshToken(token: string): { userId: string } | null {
   try {
-    return jwt.verify(token, JWT_SECRET) as { userId: string };
+    const decoded = jwt.verify(token, JWT_SECRET) as RefreshPayload;
+    if (decoded.type !== 'refresh') {
+      return null;
+    }
+    return decoded;
   } catch {
     return null;
   }
@@ -51,3 +69,4 @@ export function generateVerificationToken(): string {
 export function generateResetToken(): string {
   return crypto.randomBytes(32).toString('hex');
 }
+

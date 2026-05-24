@@ -14,7 +14,7 @@ export function authorize(...allowedRoles: string[]) {
     if (!allowedRoles.includes(role)) {
       return res.status(403).json({
         success: false,
-        message: `Forbidden. Access restricted to roles: [${allowedRoles.join(', ')}]. Your role is [${role}].`
+        message: 'Access denied. You do not have permission to access this resource.'
       });
     }
 

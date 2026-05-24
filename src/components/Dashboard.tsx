@@ -2025,6 +2025,90 @@ function AdminDashboard() {
   const [newAdmin, setNewAdmin] = useState({ displayName: '', email: '', password: '', role: 'admin' });
   const [isAddingAdmin, setIsAddingAdmin] = useState(false);
 
+  // CSV Handlers
+  const handleCSVImport = async (moduleName: string, event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      const csvText = e.target?.result;
+      if (typeof csvText !== 'string') return;
+
+      try {
+        const res = await authFetch(`/api/csv/import/${moduleName}`, {
+          method: 'POST',
+          body: JSON.stringify({ csvText })
+        });
+        const result = await res.json();
+        if (res.ok && result.success) {
+          alert(`CSV Import successful!\n${result.message}`);
+          if (moduleName === 'students' || moduleName === 'allocations') {
+            fetchStudents();
+            fetchStats();
+          } else if (moduleName === 'faculty') {
+            fetchFaculty();
+          } else if (moduleName === 'specialisations') {
+            fetchSpecialisations();
+          }
+        } else {
+          alert(`Import failed: ${result.message}\nErrors:\n${result.errors?.join('\n') || ''}`);
+        }
+      } catch (err) {
+        alert('Failed to import CSV. Network error.');
+      }
+    };
+    reader.readAsText(file);
+    event.target.value = '';
+  };
+
+  const handleCSVExport = async (moduleName: string) => {
+    try {
+      const res = await authFetch(`/api/csv/export/${moduleName}`);
+      if (!res.ok) throw new Error('Export failed');
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${moduleName}_export.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      alert('Failed to export CSV.');
+    }
+  };
+
+  const handleDownloadTemplate = (moduleName: string) => {
+    let headers: string[] = [];
+    if (moduleName === 'students') {
+      headers = [
+        'name', 'roll_no', 'email', 'mobile', 'program', 'admission_year', 'section',
+        'specialisation', 'company', 'designation', 'offer_letter_url', 'start_date',
+        'end_date', 'reporting_frequency', 'manager_name', 'manager_designation',
+        'manager_email', 'manager_phone', 'hr_name', 'hr_email', 'hr_phone'
+      ];
+    } else if (moduleName === 'faculty') {
+      headers = ['faculty_name', 'faculty_email', 'contact_number', 'specialisation'];
+    } else if (moduleName === 'specialisations') {
+      headers = ['name', 'description'];
+    } else if (moduleName === 'allocations') {
+      headers = ['roll_no', 'faculty_email'];
+    }
+
+    const csvContent = headers.join(',') + '\r\n';
+    const blob = new Blob([csvContent], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${moduleName}_template.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  };
+
   const fetchStats = async () => {
     try {
       setIsLoadingStats(true);
@@ -2441,9 +2525,59 @@ function AdminDashboard() {
         </div>
       )}
 
-      {/* 4.2 STUDENT ROSTER TAB */}
       {activeTab === 'students' && (
         <div className="space-y-6 animate-in fade-in duration-150">
+          
+          <div className="flex flex-wrap gap-2 justify-between items-center bg-gray-50 border border-gray-200 p-4 rounded-xl">
+            <div>
+              <div className="text-sm font-black text-gray-700 uppercase">Bulk Roster Operations</div>
+              <p className="text-[10px] font-semibold text-gray-500 mt-0.5">Import or export student list, allocations and template CSV files</p>
+            </div>
+            <div className="flex flex-wrap gap-2 items-center">
+              <button 
+                onClick={() => handleDownloadTemplate('students')}
+                className="px-3 py-1.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-bold rounded-lg cursor-pointer flex items-center gap-1 shadow-sm transition-all"
+              >
+                📥 Student Template
+              </button>
+              <button 
+                onClick={() => handleDownloadTemplate('allocations')}
+                className="px-3 py-1.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-bold rounded-lg cursor-pointer flex items-center gap-1 shadow-sm transition-all"
+              >
+                📥 Allocation Template
+              </button>
+              <label className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg cursor-pointer flex items-center gap-1 shadow-sm transition-all">
+                📁 Import Students
+                <input 
+                  type="file" 
+                  accept=".csv" 
+                  onChange={(e) => handleCSVImport('students', e)} 
+                  className="hidden" 
+                />
+              </label>
+              <label className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg cursor-pointer flex items-center gap-1 shadow-sm transition-all">
+                📁 Import Allocations
+                <input 
+                  type="file" 
+                  accept=".csv" 
+                  onChange={(e) => handleCSVImport('allocations', e)} 
+                  className="hidden" 
+                />
+              </label>
+              <button 
+                onClick={() => handleCSVExport('students')}
+                className="px-3 py-1.5 bg-[#B21B1C] hover:bg-[#8F1215] text-white text-xs font-bold rounded-lg cursor-pointer flex items-center gap-1 shadow-sm transition-all"
+              >
+                📤 Export Students
+              </button>
+              <button 
+                onClick={() => handleCSVExport('allocations')}
+                className="px-3 py-1.5 bg-[#B21B1C] hover:bg-[#8F1215] text-white text-xs font-bold rounded-lg cursor-pointer flex items-center gap-1 shadow-sm transition-all"
+              >
+                📤 Export Allocations
+              </button>
+            </div>
+          </div>
           
           {/* Controls Bar */}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4">
@@ -2642,6 +2776,36 @@ function AdminDashboard() {
           {/* List of Specs */}
           <div className="md:col-span-2 space-y-4">
             <h3 className="text-base font-black text-gray-900 border-b border-gray-100 pb-2 uppercase">Active Academic Specialisations</h3>
+            
+            <div className="flex flex-wrap gap-2 justify-between items-center bg-gray-50 border border-gray-200 p-4 rounded-xl mb-4">
+              <div>
+                <div className="text-xs font-black text-gray-700 uppercase">Bulk CSV Operations</div>
+              </div>
+              <div className="flex flex-wrap gap-2 items-center">
+                <button 
+                  onClick={() => handleDownloadTemplate('specialisations')}
+                  className="px-2.5 py-1.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-bold rounded-lg cursor-pointer shadow-sm transition-all"
+                >
+                  📥 Template
+                </button>
+                <label className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg cursor-pointer shadow-sm transition-all">
+                  📁 Import CSV
+                  <input 
+                    type="file" 
+                    accept=".csv" 
+                    onChange={(e) => handleCSVImport('specialisations', e)} 
+                    className="hidden" 
+                  />
+                </label>
+                <button 
+                  onClick={() => handleCSVExport('specialisations')}
+                  className="px-2.5 py-1.5 bg-[#B21B1C] hover:bg-[#8F1215] text-white text-xs font-bold rounded-lg cursor-pointer shadow-sm transition-all"
+                >
+                  📤 Export CSV
+                </button>
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {specialisations.map((spec) => (
                 <div key={spec.name} className="bg-gray-50 border border-gray-200 rounded-xl p-4 flex flex-col justify-between shadow-sm relative overflow-hidden">
@@ -2792,6 +2956,36 @@ function AdminDashboard() {
               </svg>
               Onboard Reviewer
             </Button>
+          </div>
+
+          <div className="flex flex-wrap gap-2 justify-between items-center bg-gray-50 border border-gray-200 p-4 rounded-xl">
+            <div>
+              <div className="text-sm font-black text-gray-700 uppercase">Bulk Reviewer Operations</div>
+              <p className="text-[10px] font-semibold text-gray-500 mt-0.5">Import or export faculty list using formatted templates</p>
+            </div>
+            <div className="flex flex-wrap gap-2 items-center">
+              <button 
+                onClick={() => handleDownloadTemplate('faculty')}
+                className="px-3 py-1.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-bold rounded-lg cursor-pointer shadow-sm transition-all"
+              >
+                📥 Download Template
+              </button>
+              <label className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg cursor-pointer shadow-sm transition-all">
+                📁 Import Faculty CSV
+                <input 
+                  type="file" 
+                  accept=".csv" 
+                  onChange={(e) => handleCSVImport('faculty', e)} 
+                  className="hidden" 
+                />
+              </label>
+              <button 
+                onClick={() => handleCSVExport('faculty')}
+                className="px-3 py-1.5 bg-[#B21B1C] hover:bg-[#8F1215] text-white text-xs font-bold rounded-lg cursor-pointer shadow-sm transition-all"
+              >
+                📤 Export Faculty List
+              </button>
+            </div>
           </div>
 
           <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">

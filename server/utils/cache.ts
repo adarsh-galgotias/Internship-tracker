@@ -24,14 +24,30 @@ export class TTLCache<T> {
   /**
    * @param ttlMs Time-to-live in milliseconds. Entries older than this
    *              are considered expired.
+   * @param maxSize Maximum number of entries allowed in the cache.
    */
-  constructor(private readonly ttlMs: number) {}
+  constructor(
+    private readonly ttlMs: number,
+    private readonly maxSize: number = 500
+  ) {}
 
   // ─── public api ──────────────────────────────────────────────
 
   /** Store (or overwrite) a value under `key`. */
   set(key: string, value: T): void {
+    if (this.store.has(key)) {
+      this.store.delete(key);
+    }
+    
     this.store.set(key, { value, storedAt: Date.now() });
+
+    // Evict oldest (least recently used) if size exceeds maxSize
+    if (this.store.size > this.maxSize) {
+      const oldestKey = this.store.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.store.delete(oldestKey);
+      }
+    }
   }
 
   /**
@@ -47,7 +63,12 @@ export class TTLCache<T> {
       return undefined;
     }
 
-    return entry.value;
+    // Move to end for LRU (most recently used) while keeping original TTL expiration timestamp
+    const value = entry.value;
+    this.store.delete(key);
+    this.store.set(key, { value, storedAt: entry.storedAt });
+
+    return value;
   }
 
   /**

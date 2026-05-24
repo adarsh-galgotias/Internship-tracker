@@ -70,6 +70,18 @@ interface ValidationResult {
 export function validateRegistrationData(data: any): ValidationResult {
   const errors: string[] = [];
 
+  // Sanitize free-text fields in-place
+  if (data) {
+    if (typeof data.name === 'string') data.name = sanitizeString(data.name);
+    if (typeof data.rollNo === 'string') data.rollNo = sanitizeString(data.rollNo);
+    if (typeof data.section === 'string') data.section = sanitizeString(data.section);
+    if (typeof data.company === 'string') data.company = sanitizeString(data.company);
+    if (typeof data.designation === 'string') data.designation = sanitizeString(data.designation);
+    if (typeof data.managerName === 'string') data.managerName = sanitizeString(data.managerName);
+    if (typeof data.managerDesignation === 'string') data.managerDesignation = sanitizeString(data.managerDesignation);
+    if (typeof data.hrName === 'string') data.hrName = sanitizeString(data.hrName);
+  }
+
   // --- basic required fields ---
   if (!isNonEmpty(data?.name)) errors.push('Student name is required.');
   if (!isNonEmpty(data?.rollNo)) errors.push('Roll number is required.');
@@ -132,8 +144,22 @@ export function validateRegistrationData(data: any): ValidationResult {
   // --- password ---
   if (!isNonEmpty(data?.password)) {
     errors.push('Password is required.');
-  } else if (data.password.length < 8) {
-    errors.push('Password must be at least 8 characters.');
+  } else {
+    if (data.password.length < 8) {
+      errors.push('Password must be at least 8 characters.');
+    }
+    if (!/[A-Z]/.test(data.password)) {
+      errors.push('Password must contain at least one uppercase letter.');
+    }
+    if (!/[a-z]/.test(data.password)) {
+      errors.push('Password must contain at least one lowercase letter.');
+    }
+    if (!/\d/.test(data.password)) {
+      errors.push('Password must contain at least one number.');
+    }
+    if (!/[!@#$%^&*(),.?":{}|<>]/.test(data.password)) {
+      errors.push('Password must contain at least one special character.');
+    }
   }
 
   if (data?.password !== data?.confirmPassword) {

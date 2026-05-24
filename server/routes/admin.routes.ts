@@ -23,14 +23,14 @@ import { writeQueue } from '../utils/writeQueue';
 
 const router = Router();
 
+// Apply auth + admin role checks
+router.use(authenticate);
+router.use(authorize('admin', 'master_admin'));
+
 // Diagnostic test endpoint
 router.get('/test', (req, res) => {
   res.json({ success: true, message: 'Admin routes loaded successfully!' });
 });
-
-// Apply auth + admin role checks
-router.use(authenticate);
-router.use(authorize('admin', 'master_admin'));
 
 // GET all students (paginated, with search and filters)
 router.get('/students', async (req: AuthenticatedRequest, res: Response) => {
@@ -56,7 +56,7 @@ router.get('/students', async (req: AuthenticatedRequest, res: Response) => {
 
   } catch (error: any) {
     console.error('Error fetching students list:', error);
-    res.status(500).json({ success: false, message: 'Failed to retrieve students list.', error: error?.message });
+    res.status(500).json({ success: false, message: 'Failed to retrieve students list.' });
   }
 });
 
@@ -142,7 +142,11 @@ router.put('/settings', async (req: AuthenticatedRequest, res: Response) => {
     }
 
     const adminName = req.user?.name || 'Administrator';
+    const SETTING_KEYS_WHITELIST = ['Form_Open', 'Deadline_Date', 'Deadline_Time', 'Accept_After_Deadline'];
     for (const [key, value] of Object.entries(settings)) {
+      if (!SETTING_KEYS_WHITELIST.includes(key)) {
+        return res.status(400).json({ success: false, message: `Invalid setting key: ${key}` });
+      }
       await updateFormSetting(key, String(value), adminName);
       
       logAudit({
@@ -374,7 +378,8 @@ router.get('/faculty', async (req: AuthenticatedRequest, res: Response) => {
     }));
     res.json({ success: true, data: faculty });
   } catch (error: any) {
-    res.status(500).json({ success: false, message: 'Failed to retrieve faculty members.', error: error?.message });
+    console.error('Error fetching faculty members:', error);
+    res.status(500).json({ success: false, message: 'Failed to retrieve faculty members.' });
   }
 });
 
@@ -442,12 +447,12 @@ router.post('/faculty', async (req: AuthenticatedRequest, res: Response) => {
     res.status(201).json({
       success: true,
       message: `Faculty member [${name}] onboarded successfully. Setup email sent!`,
-      data: { facultyId, tempPassword }
+      data: { facultyId }
     });
 
   } catch (error: any) {
     console.error('Error onboarding faculty:', error);
-    res.status(500).json({ success: false, message: 'Failed to onboard faculty member.', error: error?.message });
+    res.status(500).json({ success: false, message: 'Failed to onboard faculty member.' });
   }
 });
 
@@ -516,7 +521,7 @@ router.post('/faculty/allocate', async (req: AuthenticatedRequest, res: Response
 
   } catch (error: any) {
     console.error('Error allocating faculty:', error);
-    res.status(500).json({ success: false, message: 'Failed to allocate faculty.', error: error?.message });
+    res.status(500).json({ success: false, message: 'Failed to allocate faculty.' });
   }
 });
 
@@ -541,7 +546,8 @@ router.get('/admins', authorize('master_admin'), async (req: AuthenticatedReques
       }));
     res.json({ success: true, data: admins });
   } catch (error: any) {
-    res.status(500).json({ success: false, message: 'Failed to retrieve administrators.', error: error?.message });
+    console.error('Error fetching administrators:', error);
+    res.status(500).json({ success: false, message: 'Failed to retrieve administrators.' });
   }
 });
 
@@ -604,7 +610,7 @@ router.post('/admins', authorize('master_admin'), async (req: AuthenticatedReque
 
   } catch (error: any) {
     console.error('Error creating admin:', error);
-    res.status(500).json({ success: false, message: 'Failed to create admin account.', error: error?.message });
+    res.status(500).json({ success: false, message: 'Failed to create admin account.' });
   }
 });
 
@@ -657,7 +663,7 @@ router.delete('/admins/:id', authorize('master_admin'), async (req: Authenticate
 
   } catch (error: any) {
     console.error('Error deleting admin:', error);
-    res.status(500).json({ success: false, message: 'Failed to delete admin account.', error: error?.message });
+    res.status(500).json({ success: false, message: 'Failed to delete admin account.' });
   }
 });
 

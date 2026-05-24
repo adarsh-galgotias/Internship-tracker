@@ -8,9 +8,7 @@ import {
 import {
   createUserAccount,
   findUserByEmail,
-  createStudent,
-  createManagerDetails,
-  createHRDetails,
+  registerStudentAtomic,
   getDoc,
   getFormSettings,
   storeVerificationToken,
@@ -79,84 +77,50 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
       });
     }
 
-    // 3. Check for duplicate email in User_Accounts
-    const existingUser = await findUserByEmail(data.email);
-    if (existingUser) {
-      return res.status(400).json({
-        success: false,
-        message: 'Email address is already registered.'
-      });
-    }
-
-    // 4. Check for duplicate Roll No in Students sheet
-    const doc = await getDoc();
-    const studentsSheet = doc.sheetsByTitle['Students'];
-    const studentRows = await studentsSheet.getRows();
-    const existingRoll = studentRows.find(
-      r => r.get('Roll_No')?.toLowerCase().trim() === data.rollNo.toLowerCase().trim()
-    );
-    if (existingRoll) {
-      return res.status(400).json({
-        success: false,
-        message: 'Roll number is already registered.'
-      });
-    }
-
-    // 5. Hash password
+    // 3. Hash password
     const hashed = await hashPassword(data.password);
     const studentId = crypto.randomUUID();
-
-    // 6. Create Student Row
     const isLate = isPastDeadline && acceptAfterDeadline;
-    await createStudent({
-      studentId,
-      name: data.name,
-      rollNo: data.rollNo,
-      email: data.email,
-      mobile: data.mobile,
-      program: data.program,
-      admissionYear: data.admissionYear,
-      section: data.section,
-      specialisation: data.specialisation,
-      company: data.company,
-      designation: data.designation,
-      offerLetterUrl: data.offerLetterUrl,
-      startDate: data.startDate,
-      endDate: data.endDate,
-      reportingFrequency: data.frequency,
-      registrationStatus: 'Review_Pending',
-      submittedAfterDeadline: isLate
-    });
 
-    // 7. Create Manager Details Row
-    await createManagerDetails({
-      studentId,
-      managerName: data.managerName,
-      managerDesignation: data.managerDesignation,
-      managerEmail: data.managerEmail,
-      managerPhone: data.managerPhone,
-      detailsProvided: !data.managerProvidedDetailsLater,
-      updatedBy: 'Student'
-    });
-
-    // 8. Create HR Details Row
-    await createHRDetails({
-      studentId,
-      hrName: data.hrName,
-      hrEmail: data.hrEmail,
-      hrPhone: data.hrPhone
-    });
-
-    // 9. Create User Account Row for Student
-    await createUserAccount({
-      userId: studentId,
-      email: data.email,
-      passwordHash: hashed,
-      role: 'student',
-      displayName: data.name,
-      emailVerified: false,
-      accountStatus: 'pending_verification'
-    });
+    // 4. Create Student, Manager, HR and User records atomically
+    try {
+      await registerStudentAtomic({
+        studentId,
+        name: data.name,
+        rollNo: data.rollNo,
+        email: data.email,
+        mobile: data.mobile,
+        program: data.program,
+        admissionYear: data.admissionYear,
+        section: data.section,
+        specialisation: data.specialisation,
+        company: data.company,
+        designation: data.designation,
+        offerLetterUrl: data.offerLetterUrl,
+        startDate: data.startDate,
+        endDate: data.endDate,
+        reportingFrequency: data.frequency,
+        registrationStatus: 'Review_Pending',
+        submittedAfterDeadline: isLate,
+        managerName: data.managerName,
+        managerDesignation: data.managerDesignation,
+        managerEmail: data.managerEmail,
+        managerPhone: data.managerPhone,
+        detailsProvided: !data.managerProvidedDetailsLater,
+        hrName: data.hrName,
+        hrEmail: data.hrEmail,
+        hrPhone: data.hrPhone,
+        passwordHash: hashed
+      });
+    } catch (err: any) {
+      if (err.code === 'DUPLICATE_ROLL') {
+        return res.status(400).json({ success: false, message: 'Roll number is already registered.' });
+      }
+      if (err.code === 'DUPLICATE_EMAIL') {
+        return res.status(400).json({ success: false, message: 'Email address is already registered.' });
+      }
+      throw err;
+    }
 
     let devManagerLink: string | undefined = undefined;
     // 10. Manager account setup (if manager email provided and not "provided details later")
@@ -208,21 +172,20 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
       reasonComment: isLate ? 'Registration submitted after deadline (late approval allowed)' : 'Normal registration'
     });
 
-      const isProduction = process.env.NODE_ENV === 'production';
+      const isDev = process.env.NODE_ENV === 'development';
 
       res.status(201).json({
         success: true,
         message: 'Registration successful! Please check your email to verify your account.',
-        devVerificationLink: (!emailSent && !isProduction) ? `${baseUrl}/verify-email?token=${verifyToken}` : undefined,
-        devManagerLink: (!isProduction) ? devManagerLink : undefined
+        devVerificationLink: (!emailSent && isDev) ? `${baseUrl}/verify-email?token=${verifyToken}` : undefined,
+        devManagerLink: isDev ? devManagerLink : undefined
       });
 
   } catch (error: any) {
     console.error('Registration error:', error);
     res.status(500).json({
       success: false,
-      message: 'An error occurred during registration. Please try again.',
-      error: error?.message
+      message: 'An error occurred during registration. Please try again.'
     });
   }
 });
@@ -333,14 +296,13 @@ router.post('/login', authLimiter, async (req: Request, res: Response) => {
     console.error('Login error:', error);
     res.status(500).json({
       success: false,
-      message: 'An error occurred during login.',
-      error: error?.message
+      message: 'An error occurred during login.'
     });
   }
 });
 
 // Verify email
-router.get('/verify-email', async (req: Request, res: Response) => {
+router.get('/verify-email', authLimiter, async (req: Request, res: Response) => {
   try {
     const { token } = req.query;
     if (!token || typeof token !== 'string') {
@@ -386,14 +348,13 @@ router.get('/verify-email', async (req: Request, res: Response) => {
     console.error('Email verification error:', error);
     res.status(500).json({
       success: false,
-      message: 'Failed to verify email.',
-      error: error?.message
+      message: 'Failed to verify email.'
     });
   }
 });
 
 // Forgot password
-router.post('/forgot-password', async (req: Request, res: Response) => {
+router.post('/forgot-password', authLimiter, async (req: Request, res: Response) => {
   try {
     const { email } = req.body;
     if (!email) {
@@ -428,7 +389,7 @@ router.post('/forgot-password', async (req: Request, res: Response) => {
     res.json({
       success: true,
       message: 'If the email is registered, a password reset link has been sent.',
-      devResetLink: (!emailSent && process.env.NODE_ENV !== 'production') ? `${baseUrl}/reset-password?token=${resetToken}` : undefined
+      devResetLink: (!emailSent && process.env.NODE_ENV === 'development') ? `${baseUrl}/reset-password?token=${resetToken}` : undefined
     });
 
   } catch (error: any) {
@@ -441,7 +402,7 @@ router.post('/forgot-password', async (req: Request, res: Response) => {
 });
 
 // Reset password
-router.post('/reset-password', async (req: Request, res: Response) => {
+router.post('/reset-password', authLimiter, async (req: Request, res: Response) => {
   try {
     const { token, newPassword, confirmPassword } = req.body;
     if (!token || !newPassword || !confirmPassword) {
@@ -507,14 +468,13 @@ router.post('/reset-password', async (req: Request, res: Response) => {
     console.error('Password reset error:', error);
     res.status(500).json({
       success: false,
-      message: 'Failed to reset password.',
-      error: error?.message
+      message: 'Failed to reset password.'
     });
   }
 });
 
 // Refresh token
-router.post('/refresh', async (req: Request, res: Response) => {
+router.post('/refresh', authLimiter, async (req: Request, res: Response) => {
   try {
     const { refreshToken } = req.body;
     if (!refreshToken) {
@@ -625,8 +585,80 @@ router.get('/me', authenticate, async (req: AuthenticatedRequest, res: Response)
     });
   } catch (error: any) {
     console.error('Error fetching /me:', error);
-    res.status(500).json({ success: false, message: 'Failed to retrieve current user info.', error: error?.message });
+    res.status(500).json({ success: false, message: 'Failed to retrieve current user info.' });
+  }
+});
+
+// POST change password (authenticated)
+router.post('/change-password', authenticate, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { currentPassword, newPassword, confirmPassword } = req.body;
+    const userId = req.user?.userId;
+
+    if (!userId) {
+      return res.status(401).json({ success: false, message: 'Unauthorized.' });
+    }
+
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      return res.status(400).json({ success: false, message: 'All fields are required.' });
+    }
+
+    if (newPassword !== confirmPassword) {
+      return res.status(400).json({ success: false, message: 'New passwords do not match.' });
+    }
+
+    // Enforce password complexity rules on new password
+    if (newPassword.length < 8) {
+      return res.status(400).json({ success: false, message: 'Password must be at least 8 characters long.' });
+    }
+    if (!/[A-Z]/.test(newPassword) || !/[a-z]/.test(newPassword) || !/\d/.test(newPassword) || !/[!@#$%^&*(),.?":{}|<>]/.test(newPassword)) {
+      return res.status(400).json({ success: false, message: 'Password must contain uppercase, lowercase, number, and a special character.' });
+    }
+
+    // Load user account to verify current password
+    const doc = await getDoc();
+    const sheet = doc.sheetsByTitle['User_Accounts'];
+    const rows = await sheet.getRows();
+    const userRow = rows.find(r => r.get('User_ID') === userId);
+
+    if (!userRow) {
+      return res.status(404).json({ success: false, message: 'User account not found.' });
+    }
+
+    const isMatch = await comparePassword(currentPassword, userRow.get('Password_Hash'));
+    if (!isMatch) {
+      return res.status(400).json({ success: false, message: 'Current password is incorrect.' });
+    }
+
+    const hashed = await hashPassword(newPassword);
+    userRow.set('Password_Hash', hashed);
+    
+    // If manager, activate status
+    if (userRow.get('Role') === 'manager' && userRow.get('Account_Status') === 'pending_verification') {
+      userRow.set('Account_Status', 'active');
+    }
+    
+    await writeQueue.enqueue(() => userRow.save(), 'changeUserPassword');
+
+    // Invalidate user cache
+    const { clearUsersCache } = await import('../services/sheets.service');
+    clearUsersCache();
+
+    logAudit({
+      recordId: userId,
+      userRole: userRow.get('Role'),
+      userName: userRow.get('Display_Name'),
+      userEmail: userRow.get('Email'),
+      actionType: 'PASSWORD_CHANGED_BY_USER'
+    });
+
+    res.json({ success: true, message: 'Password updated successfully.' });
+
+  } catch (error: any) {
+    console.error('Change password error:', error);
+    res.status(500).json({ success: false, message: 'Failed to update password.' });
   }
 });
 
 export default router;
+

@@ -17,6 +17,38 @@ const ACCESS_TOKEN_KEY = 'accessToken';
 const REFRESH_TOKEN_KEY = 'refreshToken';
 const USER_KEY = 'authUser';
 
+let refreshPromise: Promise<boolean> | null = null;
+
+async function globalRefresh(): Promise<boolean> {
+  if (refreshPromise) return refreshPromise;
+
+  refreshPromise = (async () => {
+    const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY) || sessionStorage.getItem(REFRESH_TOKEN_KEY);
+    if (!refreshToken) return false;
+
+    try {
+      const response = await fetch('/api/auth/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken }),
+      });
+      const result = await response.json();
+
+      if (result.success && result.data?.accessToken) {
+        localStorage.setItem(ACCESS_TOKEN_KEY, result.data.accessToken);
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -66,29 +98,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshAccessToken = useCallback(async (): Promise<boolean> => {
-    const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY) || sessionStorage.getItem(REFRESH_TOKEN_KEY);
-    if (!refreshToken) return false;
-
-    try {
-      const response = await fetch('/api/auth/refresh', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken }),
-      });
-      const result = await response.json();
-
-      if (result.success && result.data?.accessToken) {
-        localStorage.setItem(ACCESS_TOKEN_KEY, result.data.accessToken);
-        return true;
-      }
-
-      // Refresh failed — force logout
+    const success = await globalRefresh();
+    if (!success) {
       logout();
-      return false;
-    } catch {
-      logout();
-      return false;
     }
+    return success;
   }, [logout]);
 
   // Listen to external auth state updates (e.g. from token refresh in authFetch)
@@ -219,24 +233,19 @@ export async function authFetch(url: string, options: RequestInit = {}): Promise
   if (response.status === 401) {
     const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY) || sessionStorage.getItem(REFRESH_TOKEN_KEY);
     if (refreshToken) {
-      const refreshResponse = await fetch('/api/auth/refresh', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken }),
-      });
-      const refreshResult = await refreshResponse.json();
+      const success = await globalRefresh();
+      if (success) {
+        const newAccessToken = localStorage.getItem(ACCESS_TOKEN_KEY);
+        if (newAccessToken) {
+          const decodedUser = decodeJWT(newAccessToken);
+          if (decodedUser) {
+            localStorage.setItem(USER_KEY, JSON.stringify(decodedUser));
+            window.dispatchEvent(new Event('auth-user-sync'));
+          }
 
-      if (refreshResult.success && refreshResult.data?.accessToken) {
-        localStorage.setItem(ACCESS_TOKEN_KEY, refreshResult.data.accessToken);
-        
-        const decodedUser = decodeJWT(refreshResult.data.accessToken);
-        if (decodedUser) {
-          localStorage.setItem(USER_KEY, JSON.stringify(decodedUser));
-          window.dispatchEvent(new Event('auth-user-sync'));
+          headers.set('Authorization', `Bearer ${newAccessToken}`);
+          response = await fetch(url, { ...options, headers });
         }
-
-        headers.set('Authorization', `Bearer ${refreshResult.data.accessToken}`);
-        response = await fetch(url, { ...options, headers });
       }
     }
   }

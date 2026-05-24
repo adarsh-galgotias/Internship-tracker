@@ -22,6 +22,16 @@ function cleanBaseUrl(url: string): string {
 const APP_URL = cleanBaseUrl(process.env.APP_URL) || 'http://localhost:3000';
 const EMAIL_FROM = cleanEnvValue(process.env.EMAIL_FROM) || 'GU_SOB Internship Portal <noreply.gusob@gmail.com>';
 
+function escapeHtml(unsafe: string): string {
+  if (!unsafe) return '';
+  return String(unsafe)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
 export function getBaseUrl(req: any): string {
   const configAppUrl = cleanEnvValue(process.env.APP_URL);
   if (configAppUrl && !configAppUrl.includes('localhost') && !configAppUrl.includes('127.0.0.1')) {
@@ -44,15 +54,17 @@ function getTransporter() {
   const EMAIL_USER = cleanEnvValue(process.env.EMAIL_USER);
   const EMAIL_PASS = cleanEnvValue(process.env.EMAIL_PASS);
 
-  console.log('📧 [SMTP Debug] Transporter configuration evaluation:', {
-    cwd: process.cwd(),
-    envPath,
-    EMAIL_HOST,
-    EMAIL_PORT,
-    EMAIL_USER: EMAIL_USER || 'undefined',
-    EMAIL_PASS: EMAIL_PASS ? '********' : 'undefined',
-    EMAIL_FROM
-  });
+  if (process.env.DEBUG_EMAIL === 'true') {
+    console.log('📧 [SMTP Debug] Transporter configuration evaluation:', {
+      cwd: process.cwd(),
+      envPath,
+      EMAIL_HOST,
+      EMAIL_PORT,
+      EMAIL_USER: EMAIL_USER || 'undefined',
+      EMAIL_PASS: EMAIL_PASS ? '********' : 'undefined',
+      EMAIL_FROM
+    });
+  }
 
   if (!EMAIL_HOST || !EMAIL_USER || !EMAIL_PASS) {
     console.warn('⚠️ [SMTP Debug] Missing SMTP environment variables in process.env. getTransporter returning null.');
@@ -117,10 +129,11 @@ export async function sendNotification(to: string, subject: string, htmlBody: st
 export async function sendVerificationEmail(to: string, name: string, token: string, baseUrl?: string): Promise<boolean> {
   const finalBaseUrl = cleanBaseUrl(baseUrl || APP_URL);
   const verifyLink = `${finalBaseUrl}/verify-email?token=${token}`;
+  const safeName = escapeHtml(name);
   const htmlBody = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
       <h2 style="color: #B21B1C; text-align: center;">Verify Your Email Address</h2>
-      <p>Dear ${name},</p>
+      <p>Dear ${safeName},</p>
       <p>Thank you for registering on the School of Business Internship Progress Report Portal. Please verify your email to activate your student account.</p>
       <div style="text-align: center; margin: 30px 0;">
         <a href="${verifyLink}" style="background-color: #B21B1C; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold; display: inline-block;">Verify Email Address</a>
@@ -138,10 +151,11 @@ export async function sendVerificationEmail(to: string, name: string, token: str
 export async function sendPasswordResetEmail(to: string, name: string, token: string, baseUrl?: string): Promise<boolean> {
   const finalBaseUrl = cleanBaseUrl(baseUrl || APP_URL);
   const resetLink = `${finalBaseUrl}/reset-password?token=${token}`;
+  const safeName = escapeHtml(name);
   const htmlBody = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
       <h2 style="color: #B21B1C; text-align: center;">Reset Your Password</h2>
-      <p>Dear ${name},</p>
+      <p>Dear ${safeName},</p>
       <p>We received a request to reset your password for the Internship Progress Report Portal. Click the button below to set a new password:</p>
       <div style="text-align: center; margin: 30px 0;">
         <a href="${resetLink}" style="background-color: #B21B1C; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold; display: inline-block;">Reset Password</a>
@@ -159,16 +173,19 @@ export async function sendPasswordResetEmail(to: string, name: string, token: st
 
 export async function sendFacultyAccountEmail(to: string, name: string, tempPassword: string, baseUrl?: string): Promise<boolean> {
   const finalBaseUrl = cleanBaseUrl(baseUrl || APP_URL);
+  const safeName = escapeHtml(name);
+  const safeEmail = escapeHtml(to);
+  const safePassword = escapeHtml(tempPassword);
   const htmlBody = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
       <h2 style="color: #B21B1C; text-align: center;">Faculty Account Created</h2>
-      <p>Dear Prof. ${name},</p>
+      <p>Dear Prof. ${safeName},</p>
       <p>An administrator has created your Faculty Account on the School of Business Internship Progress Report Portal.</p>
       <p>You can log in to the portal using these credentials:</p>
       <div style="background-color: #f9f9f9; padding: 15px; border-radius: 4px; margin: 20px 0;">
         <p style="margin: 5px 0;"><strong>Portal URL:</strong> <a href="${finalBaseUrl}">${finalBaseUrl}</a></p>
-        <p style="margin: 5px 0;"><strong>Username / Email:</strong> ${to}</p>
-        <p style="margin: 5px 0;"><strong>Temporary Password:</strong> <code style="font-size: 14px; background: #eee; padding: 2px 6px; border-radius: 3px;">${tempPassword}</code></p>
+        <p style="margin: 5px 0;"><strong>Username / Email:</strong> ${safeEmail}</p>
+        <p style="margin: 5px 0;"><strong>Temporary Password:</strong> <code style="font-size: 14px; background: #eee; padding: 2px 6px; border-radius: 3px;">${safePassword}</code></p>
       </div>
       <p style="color: #B21B1C;"><strong>Important:</strong> Please log in and change your password immediately from your account profile settings.</p>
       <hr style="border: none; border-top: 1px solid #eee; margin-top: 30px;" />
@@ -181,17 +198,21 @@ export async function sendFacultyAccountEmail(to: string, name: string, tempPass
 export async function sendAdminAccountEmail(to: string, name: string, tempPassword: string, role: string, baseUrl?: string): Promise<boolean> {
   const roleDisplay = role === 'master_admin' ? 'Master Administrator' : 'Administrator';
   const finalBaseUrl = cleanBaseUrl(baseUrl || APP_URL);
+  const safeName = escapeHtml(name);
+  const safeEmail = escapeHtml(to);
+  const safePassword = escapeHtml(tempPassword);
+  const safeRole = escapeHtml(roleDisplay);
   const htmlBody = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
-      <h2 style="color: #B21B1C; text-align: center;">${roleDisplay} Account Created</h2>
-      <p>Dear ${name},</p>
-      <p>An administrator has created your <strong>${roleDisplay}</strong> Account on the School of Business Internship Progress Report Portal.</p>
+      <h2 style="color: #B21B1C; text-align: center;">${safeRole} Account Created</h2>
+      <p>Dear ${safeName},</p>
+      <p>An administrator has created your <strong>${safeRole}</strong> Account on the School of Business Internship Progress Report Portal.</p>
       <p>You can log in to the portal using these credentials:</p>
       <div style="background-color: #f9f9f9; padding: 15px; border-radius: 4px; margin: 20px 0;">
         <p style="margin: 5px 0;"><strong>Portal URL:</strong> <a href="${finalBaseUrl}">${finalBaseUrl}</a></p>
-        <p style="margin: 5px 0;"><strong>Role:</strong> ${roleDisplay}</p>
-        <p style="margin: 5px 0;"><strong>Username / Email:</strong> ${to}</p>
-        <p style="margin: 5px 0;"><strong>Temporary Password:</strong> <code style="font-size: 14px; background: #eee; padding: 2px 6px; border-radius: 3px;">${tempPassword}</code></p>
+        <p style="margin: 5px 0;"><strong>Role:</strong> ${safeRole}</p>
+        <p style="margin: 5px 0;"><strong>Username / Email:</strong> ${safeEmail}</p>
+        <p style="margin: 5px 0;"><strong>Temporary Password:</strong> <code style="font-size: 14px; background: #eee; padding: 2px 6px; border-radius: 3px;">${safePassword}</code></p>
       </div>
       <p style="color: #B21B1C;"><strong>Important:</strong> Please log in and change your password immediately from your account profile settings.</p>
       <hr style="border: none; border-top: 1px solid #eee; margin-top: 30px;" />
@@ -204,11 +225,13 @@ export async function sendAdminAccountEmail(to: string, name: string, tempPasswo
 export async function sendManagerSetupEmail(to: string, managerName: string, studentName: string, token: string, baseUrl?: string): Promise<boolean> {
   const finalBaseUrl = cleanBaseUrl(baseUrl || APP_URL);
   const resetLink = `${finalBaseUrl}/reset-password?token=${token}`;
+  const safeManagerName = escapeHtml(managerName);
+  const safeStudentName = escapeHtml(studentName);
   const htmlBody = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
       <h2 style="color: #B21B1C; text-align: center;">Manager Portal Access Setup</h2>
-      <p>Dear ${managerName},</p>
-      <p>Your student, <strong>${studentName}</strong>, has registered their internship details on the School of Business Internship Progress Report Portal and listed you as their Reporting Manager.</p>
+      <p>Dear ${safeManagerName},</p>
+      <p>Your student, <strong>${safeStudentName}</strong>, has registered their internship details on the School of Business Internship Progress Report Portal and listed you as their Reporting Manager.</p>
       <p>To view their logs, submit periodic Task Logs, and perform Performance Reviews, please activate your account and set your password by clicking the button below:</p>
       <div style="text-align: center; margin: 30px 0;">
         <a href="${resetLink}" style="background-color: #B21B1C; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold; display: inline-block;">Activate Account</a>

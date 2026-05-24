@@ -117,7 +117,7 @@ router.get('/students', async (req: AuthenticatedRequest, res: Response) => {
 
   } catch (error: any) {
     console.error('Error fetching faculty assigned students:', error);
-    res.status(500).json({ success: false, message: 'Failed to retrieve students list.', error: error?.message });
+    res.status(500).json({ success: false, message: 'Failed to retrieve students list.' });
   }
 });
 
@@ -182,7 +182,7 @@ router.post('/verify', async (req: AuthenticatedRequest, res: Response) => {
 
   } catch (error: any) {
     console.error('Error during student verification:', error);
-    res.status(500).json({ success: false, message: 'Failed to record verification status.', error: error?.message });
+    res.status(500).json({ success: false, message: 'Failed to record verification status.' });
   }
 });
 
@@ -226,7 +226,10 @@ router.post('/edit-student-field', async (req: AuthenticatedRequest, res: Respon
       frequency: 'Reporting_Frequency'
     };
 
-    const sheetField = fieldMapping[fieldName] || fieldName;
+    const sheetField = fieldMapping[fieldName];
+    if (!sheetField) {
+      return res.status(400).json({ success: false, message: 'Invalid field name.' });
+    }
     const originalValue = studentRow.get(sheetField) || '';
 
     if (originalValue === newValue) {
@@ -272,7 +275,7 @@ router.post('/edit-student-field', async (req: AuthenticatedRequest, res: Respon
 
   } catch (error: any) {
     console.error('Error updating student field:', error);
-    res.status(500).json({ success: false, message: 'Failed to update student field.', error: error?.message });
+    res.status(500).json({ success: false, message: 'Failed to update student field.' });
   }
 });
 
@@ -321,7 +324,7 @@ router.post('/sign-off', async (req: AuthenticatedRequest, res: Response) => {
 
   } catch (error: any) {
     console.error('Error during student final sign-off:', error);
-    res.status(500).json({ success: false, message: 'Failed to record final sign-off.', error: error?.message });
+    res.status(500).json({ success: false, message: 'Failed to record final sign-off.' });
   }
 });
 

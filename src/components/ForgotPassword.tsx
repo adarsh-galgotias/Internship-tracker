@@ -47,16 +47,16 @@ export default function ForgotPassword() {
             <div className="text-center mb-8">
               <h2 className="text-2xl sm:text-3xl font-extrabold text-[#B21B1C]">Reset Password</h2>
               <p className="text-sm text-gray-500 mt-2">
-                Enter your registered email address to receive a secure password reset link.
+                Enter your registered email address to receive a secure password reset link. (Works for students, faculty, managers, and administrators)
               </p>
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-6">
               <div>
                 <Input
-                  label="Registered Email Address"
+                  label="Email Address"
                   type="email"
-                  placeholder="student@university.edu"
+                  placeholder="name@university.edu"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
