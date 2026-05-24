@@ -2,9 +2,14 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 
+const debugKeys = ['JWT_SECRET', 'GOOGLE_SERVICE_ACCOUNT_EMAIL', 'GOOGLE_SHEET_ID', 'ADMIN_EMAIL', 'ADMIN_PASSWORD', 'EMAIL_USER'];
+debugKeys.forEach(k => {
+  const val = process.env[k];
+  console.log(`🔍 env.${k}: exists=${val !== undefined}, type=${typeof val}, length=${val ? val.length : 0}`);
+});
+
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
-  console.log('🔍 Available process.env keys in auth.service:', Object.keys(process.env).filter(k => !k.startsWith('npm_') && !k.startsWith('NODE_')));
   console.error('❌ JWT_SECRET env variable is required. Exiting.');
   process.exit(1);
 }
