@@ -8,7 +8,8 @@ import {
   findStudentById,
   findManagerDetails,
   findHRDetails,
-  getVerificationStatus
+  getVerificationStatus,
+  clearUsersCache
 } from '../services/sheets.service';
 import { logAudit } from '../services/audit.service';
 import crypto from 'crypto';
@@ -164,6 +165,7 @@ router.post('/verify', async (req: AuthenticatedRequest, res: Response) => {
     studentRow.set('Registration_Status', status);
     studentRow.set('Updated_At', getISTTimestamp());
     await writeQueue.enqueue(() => studentRow.save(), 'facultyUpdateStudentStatus');
+    clearUsersCache();
 
     // 3. Log audit trail
     logAudit({
@@ -240,6 +242,7 @@ router.post('/edit-student-field', async (req: AuthenticatedRequest, res: Respon
     studentRow.set(sheetField, newValue);
     studentRow.set('Updated_At', getISTTimestamp());
     await writeQueue.enqueue(() => studentRow.save(), 'facultyEditStudentField');
+    clearUsersCache();
 
     // 2. Add history log to Field_Edit_History sheet
     const historySheet = doc.sheetsByTitle['Field_Edit_History'];
@@ -306,6 +309,7 @@ router.post('/sign-off', async (req: AuthenticatedRequest, res: Response) => {
     studentRow.set('Final_Sign_Off', 'completed');
     studentRow.set('Updated_At', getISTTimestamp());
     await writeQueue.enqueue(() => studentRow.save(), 'facultyFinalSignOff');
+    clearUsersCache();
 
     // Log audit trail
     logAudit({
