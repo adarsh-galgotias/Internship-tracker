@@ -1026,6 +1026,12 @@ function StudentDashboard() {
               <div className="text-[10px] font-bold text-gray-400 uppercase">Internship Source</div>
               <div className="font-semibold text-gray-900">{student.sourceOfInternship || 'N/A'}</div>
             </div>
+            <div>
+              <div className="text-[10px] font-bold text-gray-400 uppercase">Assigned Faculty</div>
+              <div className="font-semibold text-gray-900 truncate">
+                {student.assignedFacultyName ? `${student.assignedFacultyName} (${student.assignedFacultyEmail})` : 'Pending Assignment'}
+              </div>
+            </div>
           </div>
         </div>
 
@@ -1441,6 +1447,7 @@ function FacultyDashboard() {
   const [evalFeedback, setEvalFeedback] = useState('');
   const [isEvaluating, setIsEvaluating] = useState(false);
   const [signOffFilter, setSignOffFilter] = useState<'All' | 'Pending' | 'Completed'>('All');
+  const [sourceFilter, setSourceFilter] = useState<'All' | 'Campus Placement' | 'Self Sourced'>('All');
 
   const generateReportSlotsForStudent = (stdData: StudentJoinedData) => {
     const slots = [];
@@ -1684,6 +1691,8 @@ function FacultyDashboard() {
 
   const signOffPending = assignedStudents.filter(s => s.student.finalSignOff === 'pending').length;
   const signOffCompleted = assignedStudents.filter(s => s.student.finalSignOff === 'completed').length;
+  const campusPlacement = assignedStudents.filter(s => s.student.sourceOfInternship === 'Campus Placement').length;
+  const selfSourced = assignedStudents.filter(s => s.student.sourceOfInternship === 'Self Sourced').length;
 
   return (
     <div className="w-full relative p-4 sm:p-10 lg:p-12 bg-white">
@@ -1732,6 +1741,20 @@ function FacultyDashboard() {
           </div>
           <span className="text-2xl">✅</span>
         </div>
+        <div className="bg-blue-50 border border-blue-100 rounded-xl p-4 flex justify-between items-center">
+          <div>
+            <div className="text-xs uppercase font-bold text-blue-700/70">Campus Placement</div>
+            <div className="text-2xl font-black text-blue-700 mt-1">{campusPlacement}</div>
+          </div>
+          <span className="text-2xl">🏢</span>
+        </div>
+        <div className="bg-purple-50 border border-purple-100 rounded-xl p-4 flex justify-between items-center">
+          <div>
+            <div className="text-xs uppercase font-bold text-purple-700/70">Self Sourced</div>
+            <div className="text-2xl font-black text-purple-700 mt-1">{selfSourced}</div>
+          </div>
+          <span className="text-2xl">🎯</span>
+        </div>
       </div>
 
       {/* Activity Log Moved Up */}
@@ -1759,6 +1782,24 @@ function FacultyDashboard() {
             ))}
           </div>
         </div>
+        <div>
+          <span className="text-xs font-bold text-gray-700 uppercase tracking-wider block mb-1.5">Filter by Source</span>
+          <div className="flex gap-2">
+            {(['All', 'Campus Placement', 'Self Sourced'] as const).map((source) => (
+              <button
+                key={source}
+                onClick={() => setSourceFilter(source)}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  sourceFilter === source
+                    ? 'bg-[#B21B1C] text-white shadow-sm'
+                    : 'bg-white border border-gray-200 text-gray-600 hover:bg-gray-100'
+                }`}
+              >
+                {source}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
       {/* Students list */}
@@ -1780,6 +1821,11 @@ function FacultyDashboard() {
                 const filtered = assignedStudents.filter(s => {
                   if (signOffFilter === 'Pending') return s.student.finalSignOff === 'pending';
                   if (signOffFilter === 'Completed') return s.student.finalSignOff === 'completed';
+                  return true;
+                })
+                .filter(s => {
+                  if (sourceFilter === 'Campus Placement') return s.student.sourceOfInternship === 'Campus Placement';
+                  if (sourceFilter === 'Self Sourced') return s.student.sourceOfInternship === 'Self Sourced';
                   return true;
                 });
 
@@ -1902,8 +1948,9 @@ function FacultyDashboard() {
                     { label: 'Designation', key: 'designation', value: selectedStudent.student.designation },
                     { label: 'Joining Date', key: 'startDate', value: selectedStudent.student.startDate, isDate: true },
                     { label: 'Completion Date', key: 'endDate', value: selectedStudent.student.endDate, isDate: true },
-                    { label: 'Frequency', key: 'reportingFrequency', value: selectedStudent.student.sourceOfInternship === 'Self Sourced' ? 'Not Applicable/Relevant' : 'Bi-Weekly', isSelect: selectedStudent.student.sourceOfInternship !== 'Self Sourced', options: ['Bi-Weekly'] }
-                  ].map((field) => (
+                    { label: 'Frequency', key: 'reportingFrequency', value: selectedStudent.student.sourceOfInternship === 'Self Sourced' ? 'Not Applicable/Relevant' : 'Bi-Weekly', isSelect: selectedStudent.student.sourceOfInternship !== 'Self Sourced', options: ['Bi-Weekly'] },
+                    { label: 'Assigned Faculty', key: 'assignedFacultyName', value: selectedStudent.student.assignedFacultyName ? `${selectedStudent.student.assignedFacultyName} (${selectedStudent.student.assignedFacultyEmail})` : 'Pending Assignment', readOnly: true }
+                  ].map((field: any) => (
                     <div key={field.key} className="flex justify-between items-center py-2 border-b border-gray-50">
                       <div className="w-1/3 text-xs font-bold text-gray-400 uppercase">{field.label}</div>
                       <div className="w-2/3 flex items-center justify-between gap-4 font-semibold text-gray-800">
@@ -1931,7 +1978,7 @@ function FacultyDashboard() {
                         ) : (
                           <>
                             <span className="truncate">{field.value || 'N/A'}</span>
-                            <button onClick={() => startDirectEdit(field.key, field.value)} className="text-xs text-[#B21B1C] hover:underline">Edit</button>
+                            {!field.readOnly && <button onClick={() => startDirectEdit(field.key, field.value)} className="text-xs text-[#B21B1C] hover:underline">Edit</button>}
                           </>
                         )}
                       </div>
@@ -2713,6 +2760,13 @@ function AdminDashboard() {
   const [adminsList, setAdminsList] = useState<any[]>([]);
   const [isLoadingAdmins, setIsLoadingAdmins] = useState(false);
   const [showAddAdminModal, setShowAddAdminModal] = useState(false);
+  const [newAdmin, setNewAdmin] = useState({ name: '', email: '', role: 'admin' });
+  const [isAddingAdmin, setIsAddingAdmin] = useState(false);
+
+  // Managers management states
+  const [managersList, setManagersList] = useState<any[]>([]);
+  const [isLoadingManagers, setIsLoadingManagers] = useState(false);
+  const [showAddAdminModal, setShowAddAdminModal] = useState(false);
   const [newAdmin, setNewAdmin] = useState({ displayName: '', email: '', password: '', role: 'admin' });
   const [isAddingAdmin, setIsAddingAdmin] = useState(false);
 
@@ -2910,6 +2964,40 @@ function AdminDashboard() {
     }
   };
 
+  const fetchManagers = async () => {
+    try {
+      setIsLoadingManagers(true);
+      const res = await authFetch('/api/admin/managers');
+      const result = await res.json();
+      if (result.success && result.data) {
+        setManagersList(result.data);
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsLoadingManagers(false);
+    }
+  };
+
+  const handleResendVerification = async (role: string, id: string, email: string, name: string) => {
+    if (!window.confirm(`Are you sure you want to resend the verification link to ${name} (${email})?`)) return;
+    try {
+      const res = await authFetch('/api/admin/resend-verification', {
+        method: 'POST',
+        body: JSON.stringify({ role, id, email, name })
+      });
+      const result = await res.json();
+      if (result.success) {
+        alert(`Verification link sent successfully to ${email}.`);
+      } else {
+        alert(result.message || 'Failed to resend verification.');
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Error resending verification.');
+    }
+  };
+
   const handleAddFaculty = async () => {
     if (!newFaculty.name || !newFaculty.email || !newFaculty.phone || !newFaculty.specialisation) {
       alert("Please fill in all faculty details.");
@@ -3053,14 +3141,20 @@ function AdminDashboard() {
   useEffect(() => {
     if (activeTab === 'students') {
       fetchStudents();
-    } else if (activeTab === 'audit') {
-      fetchAuditLogs();
+    } else if (activeTab === 'settings') {
+      fetchSettings();
     } else if (activeTab === 'specialisations') {
       fetchSpecialisations();
+    } else if (activeTab === 'overview') {
+      fetchStats();
     } else if (activeTab === 'faculty') {
       fetchFaculty();
     } else if (activeTab === 'admins') {
       fetchAdmins();
+    } else if (activeTab === 'managers') {
+      fetchManagers();
+    } else if (activeTab === 'audit') {
+      fetchAuditLogs();
     }
   }, [activeTab, page, search, programFilter, statusFilter, specFilter, signOffFilter, auditPage, auditSearch]);
 
@@ -3151,6 +3245,7 @@ function AdminDashboard() {
           { id: 'specialisations', label: 'Specialisations' },
           { id: 'audit', label: 'Trail Logs' },
           { id: 'faculty', label: 'Faculty Suite' },
+          { id: 'managers', label: 'Managers Directory' },
           ...(user?.role === 'master_admin' ? [{ id: 'admins', label: 'Admin Accounts' }] : [])
         ].map((tab) => (
           <button
@@ -3171,7 +3266,7 @@ function AdminDashboard() {
           ) : (
             <>
               {/* Summary card widgets */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-6">
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-10 gap-6">
                 <div className="bg-gray-50 rounded-xl p-4 border border-gray-200 text-center">
                   <div className="text-[10px] font-black text-gray-400 uppercase">Total Students</div>
                   <div className="text-3xl font-black text-gray-950 mt-1">{stats.totalStudents}</div>
@@ -3203,6 +3298,14 @@ function AdminDashboard() {
                 <div className="bg-emerald-50 rounded-xl p-4 border border-emerald-100 text-center">
                   <div className="text-[10px] font-black text-emerald-700/60 uppercase">Sign-offs Completed</div>
                   <div className="text-3xl font-black text-emerald-700 mt-1">{stats.signOffCompleted || 0}</div>
+                </div>
+                <div className="bg-blue-50 rounded-xl p-4 border border-blue-100 text-center">
+                  <div className="text-[10px] font-black text-blue-700/60 uppercase">Campus Placement</div>
+                  <div className="text-3xl font-black text-blue-700 mt-1">{stats.campusPlacement || 0}</div>
+                </div>
+                <div className="bg-purple-50 rounded-xl p-4 border border-purple-100 text-center">
+                  <div className="text-[10px] font-black text-purple-700/60 uppercase">Self Sourced</div>
+                  <div className="text-3xl font-black text-purple-700 mt-1">{stats.selfSourced || 0}</div>
                 </div>
               </div>
 
@@ -3368,7 +3471,7 @@ function AdminDashboard() {
                         <td className="py-4 px-6 font-bold">
                           <div>{s.name}</div>
                           {s.assignedFacultyId && (
-                            <div className="text-[10px] text-[#B21B1C] font-semibold mt-0.5">Assigned: {s.assignedFacultyId}</div>
+                  <div className="text-[10px] text-[#B21B1C] font-semibold mt-0.5">Assigned: {s.assignedFacultyId}</div>
                           )}
                         </td>
                         <td className="py-4 px-6 font-semibold">{s.company}</td>
@@ -3760,6 +3863,75 @@ function AdminDashboard() {
                         <td className="py-4 px-6 text-gray-500 font-semibold">{fac.phone || fac.mobile || 'N/A'}</td>
                         <td className="py-4 px-6">
                           <span className="px-2.5 py-1 bg-red-50 text-[#B21B1C] border border-red-200 text-xs font-bold rounded-full">{fac.specialisation}</span>
+                        </td>
+                        <td className="py-4 px-6">
+                          {!fac.emailVerified && (
+                            <button
+                              onClick={() => handleResendVerification('faculty', fac.facultyId || fac.id, fac.email, fac.name)}
+                              className="text-xs text-[#B21B1C] hover:underline font-bold"
+                            >
+                              Resend Verification
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'managers' && (
+        <div className="space-y-6 animate-in fade-in duration-150">
+          <div className="flex justify-between items-center border-b border-gray-100 pb-4 gap-4">
+            <div>
+              <h3 className="text-base font-black text-gray-900 uppercase">Managers Directory</h3>
+              <p className="text-xs font-semibold text-gray-500 mt-0.5">View manager accounts and resend setup links</p>
+            </div>
+          </div>
+
+          <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead className="bg-gray-50 text-xs uppercase font-bold text-gray-500 border-b border-gray-200">
+                  <tr>
+                    <th className="py-3 px-6">Manager Name</th>
+                    <th className="py-3 px-6">Email</th>
+                    <th className="py-3 px-6">Account Status</th>
+                    <th className="py-3 px-6">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100 text-sm text-gray-700">
+                  {isLoadingManagers ? (
+                    <tr>
+                      <td colSpan={4} className="py-12 text-center text-gray-400 font-semibold">Retrieving manager records...</td>
+                    </tr>
+                  ) : managersList.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="py-12 text-center text-gray-400 italic">No managers found.</td>
+                    </tr>
+                  ) : (
+                    managersList.map((mgr) => (
+                      <tr key={mgr.id} className="hover:bg-gray-50/50 transition-colors">
+                        <td className="py-4 px-6 font-bold">{mgr.name}</td>
+                        <td className="py-4 px-6 font-semibold">{mgr.email}</td>
+                        <td className="py-4 px-6">
+                          <span className={`px-2.5 py-1 text-xs font-bold rounded-full ${mgr.accountStatus === 'Active' ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-yellow-50 text-yellow-700 border border-yellow-200'}`}>
+                            {mgr.accountStatus || 'Pending'}
+                          </span>
+                        </td>
+                        <td className="py-4 px-6">
+                          {mgr.accountStatus !== 'Active' && (
+                            <button
+                              onClick={() => handleResendVerification('manager', mgr.id, mgr.email, mgr.name)}
+                              className="text-xs text-[#B21B1C] hover:underline font-bold"
+                            >
+                              Resend Verification
+                            </button>
+                          )}
                         </td>
                       </tr>
                     ))

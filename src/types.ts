@@ -83,9 +83,11 @@ export interface StudentDetails {
   hrEmail: string;
   hrPhone: string;
   frequency: Frequency;
-  registrationStatus: RegistrationStatus;
+  registrationStatus: 'Review_Pending' | 'Approved' | 'Rejected';
   assignedFacultyId?: string;
-  submittedAfterDeadline?: boolean;
+  assignedFacultyName?: string;
+  assignedFacultyEmail?: string;
+  submittedAfterDeadline: boolean;
   createdAt: string;
   updatedAt?: string;
 }

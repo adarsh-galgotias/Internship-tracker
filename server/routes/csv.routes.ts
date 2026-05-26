@@ -40,18 +40,23 @@ router.get('/export/students', async (req: AuthenticatedRequest, res: Response) 
     const headers = [
       'Student_ID', 'Name', 'Roll_No', 'Email', 'Mobile', 'Program', 'Admission_Year',
       'Section', 'Specialisation', 'Company', 'Designation', 'Offer_Letter_URL',
-      'Start_Date', 'End_Date', 'Reporting_Frequency', 'Registration_Status',
-      'Assigned_Faculty_ID', 'Submitted_After_Deadline', 'Faculty Sign-off Status', 'Manager_Name',
+      'Start_Date', 'End_Date', 'Reporting_Frequency', 'Source_Of_Internship', 'Registration_Status',
+      'Assigned_Faculty_ID', 'Assigned_Faculty_Name', 'Assigned_Faculty_Email', 'Submitted_After_Deadline', 'Faculty Sign-off Status', 'Manager_Name',
       'Manager_Designation', 'Manager_Email', 'Manager_Phone', 'HR_Name',
       'HR_Email', 'HR_Phone', 'Created_At', 'Updated_At'
     ];
 
     const csvRows = [headers];
 
+    const facultySheet = doc.sheetsByTitle['Faculty_Master'];
+    const facultyRows = await facultySheet.getRows();
+
     for (const s of students) {
       const studentId = s.get('Student_ID');
       const mgr = managers.find(m => m.get('Student_ID') === studentId);
       const hr = hrs.find(h => h.get('Student_ID') === studentId);
+      const facultyId = s.get('Assigned_Faculty_ID');
+      const fac = facultyRows.find(f => f.get('Faculty_ID') === facultyId);
 
       csvRows.push([
         studentId || '',
@@ -69,8 +74,11 @@ router.get('/export/students', async (req: AuthenticatedRequest, res: Response) 
         s.get('Start_Date') || '',
         s.get('End_Date') || '',
         s.get('Reporting_Frequency') || '',
+        s.get('Source_Of_Internship') || '',
         s.get('Registration_Status') || '',
-        s.get('Assigned_Faculty_ID') || '',
+        facultyId || '',
+        fac ? (fac.get('Faculty_Name') || '') : '',
+        fac ? (fac.get('Faculty_Email') || '') : '',
         s.get('Submitted_After_Deadline') || '',
         (s.get('Final_Sign_Off') === 'completed' || s.get('Final_Sign_Off') === 'Completed' || s.get('Final_Sign_Off') === 'Approved') ? 'Completed' : 'Pending',
         mgr ? (mgr.get('Manager_Name') || '') : '',

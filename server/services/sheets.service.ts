@@ -19,11 +19,13 @@ const studentByIdCache = new TTLCache<any>(300000); // 5 min
 const usersCache = new TTLCache<any>(300000); // 5 min
 const settingsCache = new TTLCache<any>(300000); // 5 min
 const specialisationsCache = new TTLCache<any>(300000); // 5 min
+const facultyMasterCache = new TTLCache<any>(300000); // 5 min
 
 export function clearUsersCache(): void {
   usersCache.clear();
   studentsCache.clear();
   studentByIdCache.clear();
+  facultyMasterCache.clear();
 }
 
 // Get authenticated client
@@ -307,7 +309,8 @@ export async function findStudentByEmail(email: string): Promise<any | null> {
   const row = rows.find(r => r.get('Email')?.toLowerCase().trim() === normalizedEmail);
   if (!row) return null;
 
-  const student = rowToStudent(row);
+  const facultyMap = await getFacultyMasterMap();
+  const student = rowToStudent(row, facultyMap);
   studentsCache.set(normalizedEmail, student);
   return student;
 }
@@ -322,12 +325,30 @@ export async function findStudentById(id: string): Promise<any | null> {
   const row = rows.find(r => r.get('Student_ID') === id);
   if (!row) return null;
 
-  const student = rowToStudent(row);
+  const facultyMap = await getFacultyMasterMap();
+  const student = rowToStudent(row, facultyMap);
   studentByIdCache.set(id, student);
   return student;
 }
 
-function rowToStudent(row: any) {
+export async function getFacultyMasterMap(): Promise<Map<string, {name: string, email: string}>> {
+  const cached = facultyMasterCache.get('all');
+  if (cached) return cached;
+  const doc = await getDoc();
+  const sheet = doc.sheetsByTitle['Faculty_Master'];
+  const rows = await sheet.getRows();
+  const map = new Map<string, {name: string, email: string}>();
+  for (const r of rows) {
+    map.set(r.get('Faculty_ID'), {
+      name: r.get('Faculty_Name'),
+      email: r.get('Faculty_Email')
+    });
+  }
+  facultyMasterCache.set('all', map);
+  return map;
+}
+
+function rowToStudent(row: any, facultyMap?: Map<string, {name: string, email: string}>) {
   return {
     studentId: row.get('Student_ID'),
     name: row.get('Name'),
@@ -347,6 +368,8 @@ function rowToStudent(row: any) {
     reportingFrequency: row.get('Reporting_Frequency'),
     registrationStatus: row.get('Registration_Status'),
     assignedFacultyId: row.get('Assigned_Faculty_ID'),
+    assignedFacultyName: facultyMap?.get(row.get('Assigned_Faculty_ID'))?.name || '',
+    assignedFacultyEmail: facultyMap?.get(row.get('Assigned_Faculty_ID'))?.email || '',
     submittedAfterDeadline: row.get('Submitted_After_Deadline') === 'TRUE' || row.get('Submitted_After_Deadline') === 'true' || row.get('Submitted_After_Deadline') === 'Yes',
     createdAt: row.get('Created_At'),
     updatedAt: row.get('Updated_At'),
@@ -868,8 +891,8 @@ export async function getAllStudents(page = 1, limit = 25, filters?: any): Promi
   const doc = await getDoc();
   const sheet = doc.sheetsByTitle['Students'];
   const rows = await sheet.getRows();
-  
-  let students = rows.map(r => rowToStudent(r));
+  const facultyMap = await getFacultyMasterMap();
+  let students = rows.map(r => rowToStudent(r, facultyMap));
 
   // Apply filters in memory (extremely fast on cached rows!)
   if (filters) {

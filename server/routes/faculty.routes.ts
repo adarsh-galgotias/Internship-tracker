@@ -21,8 +21,10 @@ const router = Router();
 router.use(authenticate);
 router.use(authorize('faculty'));
 
+import { getDoc, findManagerDetails, findHRDetails, getVerificationStatus, getFacultyMasterMap } from '../services/sheets.service';
+
 // Helper to convert sheet row to student model (similar to rowToStudent in sheets.service.ts)
-function rowToStudent(row: any) {
+function rowToStudent(row: any, facultyMap?: Map<string, {name: string, email: string}>) {
   return {
     id: row.get('Student_ID'),
     studentId: row.get('Student_ID'),
@@ -44,6 +46,8 @@ function rowToStudent(row: any) {
     reportingFrequency: row.get('Reporting_Frequency'),
     registrationStatus: row.get('Registration_Status'),
     assignedFacultyId: row.get('Assigned_Faculty_ID'),
+    assignedFacultyName: facultyMap?.get(row.get('Assigned_Faculty_ID'))?.name || '',
+    assignedFacultyEmail: facultyMap?.get(row.get('Assigned_Faculty_ID'))?.email || '',
     submittedAfterDeadline: row.get('Submitted_After_Deadline') === 'Yes' || row.get('Submitted_After_Deadline') === 'true' || row.get('Submitted_After_Deadline') === 'TRUE',
     createdAt: row.get('Created_At'),
     updatedAt: row.get('Updated_At'),
@@ -65,10 +69,12 @@ router.get('/students', async (req: AuthenticatedRequest, res: Response) => {
 
     // Filter students assigned to this faculty
     const assignedRows = studentRows.filter(r => r.get('Assigned_Faculty_ID') === facultyId);
+    
+    const facultyMap = await getFacultyMasterMap();
 
     const dataList = [];
     for (const r of assignedRows) {
-      const student = rowToStudent(r);
+      const student = rowToStudent(r, facultyMap);
       const manager = await findManagerDetails(student.id);
       const hr = await findHRDetails(student.id);
       const verification = await getVerificationStatus(student.id);

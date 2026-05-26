@@ -13,11 +13,15 @@ import {
   deleteSpecialisation,
   getDoc,
   getISTTimestamp,
-  createUserAccount
+  createUserAccount,
+  getManagersList,
+  findUserByEmail,
+  storeVerificationToken,
+  storePasswordResetToken
 } from '../services/sheets.service';
 import { logAudit } from '../services/audit.service';
-import { hashPassword } from '../services/auth.service';
-import { sendFacultyAccountEmail, sendAdminAccountEmail, getBaseUrl } from '../services/email.service';
+import { hashPassword, generateVerificationToken, generateResetToken } from '../services/auth.service';
+import { sendFacultyAccountEmail, sendAdminAccountEmail, getBaseUrl, sendVerificationEmail, sendManagerSetupEmail, sendPasswordResetEmail } from '../services/email.service';
 import crypto from 'crypto';
 import { writeQueue } from '../utils/writeQueue';
 
@@ -363,6 +367,8 @@ router.get('/dashboard', async (req: AuthenticatedRequest, res: Response) => {
       submittedAfterDeadline: 0,
       signOffPending: 0,
       signOffCompleted: 0,
+      campusPlacement: 0,
+      selfSourced: 0,
       programDistribution: { BBA: 0, MBA: 0 } as Record<string, number>,
       specialisationDistribution: {} as Record<string, number>
     };
@@ -383,6 +389,13 @@ router.get('/dashboard', async (req: AuthenticatedRequest, res: Response) => {
         stats.signOffCompleted++;
       } else {
         stats.signOffPending++;
+      }
+
+      const source = r.get('Source_Of_Internship');
+      if (source === 'Campus Placement') {
+        stats.campusPlacement++;
+      } else if (source === 'Self Sourced') {
+        stats.selfSourced++;
       }
 
       const prog = r.get('Program');
@@ -427,10 +440,85 @@ router.get('/faculty', async (req: AuthenticatedRequest, res: Response) => {
       createdBy: r.get('Created_By'),
       createdAt: r.get('Created_At')
     }));
-    res.json({ success: true, data: faculty });
+    
+    // Add verification status from User_Accounts
+    const usersSheet = doc.sheetsByTitle['User_Accounts'];
+    const userRows = await usersSheet.getRows();
+    const result = faculty.map(fac => {
+      const u = userRows.find(ur => ur.get('Email').toLowerCase() === fac.email.toLowerCase());
+      return { ...fac, emailVerified: u ? u.get('Email_Verified') === 'TRUE' : false, userAccountStatus: u ? u.get('Account_Status') : 'unknown' };
+    });
+
+    res.json({ success: true, data: result });
   } catch (error: any) {
     console.error('Error fetching faculty members:', error);
     res.status(500).json({ success: false, message: 'Failed to retrieve faculty members.' });
+  }
+});
+
+// GET all managers
+router.get('/managers', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const doc = await getDoc();
+    const usersSheet = doc.sheetsByTitle['User_Accounts'];
+    const userRows = await usersSheet.getRows();
+    
+    const managers = userRows
+      .filter(r => r.get('Role') === 'manager')
+      .map(r => ({
+        id: r.get('User_ID'),
+        name: r.get('Display_Name'),
+        email: r.get('Email'),
+        accountStatus: r.get('Account_Status'),
+        emailVerified: r.get('Email_Verified') === 'TRUE',
+        createdAt: r.get('Created_At') || ''
+      }));
+
+    res.json({ success: true, data: managers });
+  } catch (error: any) {
+    console.error('Error fetching managers:', error);
+    res.status(500).json({ success: false, message: 'Failed to retrieve managers.' });
+  }
+});
+
+// POST resend verification
+router.post('/resend-verification', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { role, email, id, name } = req.body;
+    if (!role || !email || !id || !name) {
+      return res.status(400).json({ success: false, message: 'Missing required fields (role, email, id, name)' });
+    }
+
+    const baseUrl = getBaseUrl(req);
+
+    if (role === 'student') {
+      const verifyToken = generateVerificationToken();
+      await storeVerificationToken(verifyToken, id, email);
+      await sendVerificationEmail(email, name, verifyToken, baseUrl);
+    } else if (role === 'manager') {
+      const resetToken = generateResetToken();
+      await storePasswordResetToken(resetToken, id, email);
+      await sendManagerSetupEmail(email, name, 'Student', resetToken, baseUrl);
+    } else if (role === 'faculty' || role === 'admin' || role === 'master_admin') {
+      // Send password reset
+      const resetToken = generateResetToken();
+      await storePasswordResetToken(resetToken, id, email);
+      await sendPasswordResetEmail(email, name, resetToken, baseUrl);
+    }
+
+    logAudit({
+      recordId: id,
+      userRole: 'admin',
+      userName: req.user?.name || 'Admin',
+      userEmail: req.user?.email || 'N/A',
+      actionType: 'ADMIN_RESEND_VERIFICATION',
+      reasonComment: `Resent verification/setup email to ${role} (${email})`
+    });
+
+    res.json({ success: true, message: 'Verification link sent successfully.' });
+  } catch (error: any) {
+    console.error('Error resending verification:', error);
+    res.status(500).json({ success: false, message: 'Failed to resend verification email.' });
   }
 });
 

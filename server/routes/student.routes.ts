@@ -248,6 +248,7 @@ router.put('/resubmit', async (req: AuthenticatedRequest, res: Response) => {
     const verRow = verRows.find(r => r.get('Student_ID') === studentId);
     if (verRow) {
       verRow.set('Status', 'Review_Pending');
+      verRow.set('Rejected_Fields', '');
       verRow.set('Resubmitted_At', getISTTimestamp());
       await writeQueue.enqueue(() => verRow.save(), 'studentResubmitVerificationStatusSave');
     }
