@@ -221,22 +221,20 @@ router.put('/resubmit', async (req: AuthenticatedRequest, res: Response) => {
           const placeholderPassword = Math.random().toString(36).slice(-8);
           const hashed = await hashPassword(placeholderPassword);
           await createUserAccount({
-            User_ID: mUserId,
-            Email: emailClean,
-            Password_Hash: hashed,
-            Role: 'manager',
-            Display_Name: mName || 'Reporting Manager',
-            Created_At: getISTTimestamp(),
-            Is_Approved: 'TRUE'
+            userId: mUserId,
+            email: emailClean,
+            passwordHash: hashed,
+            role: 'manager',
+            displayName: mName || 'Reporting Manager',
+            emailVerified: false,
+            accountStatus: 'active'
           });
 
           const token = generateResetToken();
-          const expires = new Date(Date.now() + 24 * 60 * 60 * 1000);
-          await storePasswordResetToken(mUserId, token, expires.toISOString());
+          await storePasswordResetToken(token, mUserId, emailClean);
 
           const baseUrl = getBaseUrl(req);
-          const resetLink = `${baseUrl}/reset-password?token=${token}`;
-          sendManagerSetupEmail(emailClean, mName || 'Reporting Manager', studentRow.get('Name'), resetLink)
+          sendManagerSetupEmail(emailClean, mName || 'Reporting Manager', studentRow.get('Name'), token, baseUrl)
             .catch(err => console.error('Failed to send manager setup email:', err));
         }
       }

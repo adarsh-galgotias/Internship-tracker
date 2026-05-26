@@ -1003,9 +1003,9 @@ function StudentDashboard() {
               )}
             </div>
             {student.assignedFacultyName && (
-              <div className="mt-3 text-xs">
-                <div className="font-bold text-gray-900">{student.assignedFacultyName}</div>
-                <div className="font-semibold text-gray-500">{student.assignedFacultyEmail}</div>
+              <div className="mt-3">
+                <div className="text-xs text-gray-500 font-semibold">Assigned Faculty Name: <span className="text-gray-900 font-bold">{student.assignedFacultyName}</span></div>
+                <div className="text-xs text-gray-500 font-semibold mt-1">Assigned Faculty Email: <span className="text-gray-900 font-bold">{student.assignedFacultyEmail}</span></div>
               </div>
             )}
           </div>
@@ -1031,12 +1031,6 @@ function StudentDashboard() {
             <div>
               <div className="text-[10px] font-bold text-gray-400 uppercase">Internship Source</div>
               <div className="font-semibold text-gray-900">{student.sourceOfInternship || 'N/A'}</div>
-            </div>
-            <div>
-              <div className="text-[10px] font-bold text-gray-400 uppercase">Assigned Faculty</div>
-              <div className="font-semibold text-gray-900 truncate">
-                {student.assignedFacultyName ? `${student.assignedFacultyName} (${student.assignedFacultyEmail})` : 'Pending Assignment'}
-              </div>
             </div>
           </div>
         </div>
