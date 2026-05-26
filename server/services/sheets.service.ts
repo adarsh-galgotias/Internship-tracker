@@ -67,7 +67,7 @@ const SCHEMAS: Record<string, string[]> = {
     'Student_ID', 'Name', 'Roll_No', 'Email', 'Mobile', 'Program', 'Admission_Year', 'Section',
     'Specialisation', 'Company', 'Designation', 'Offer_Letter_URL', 'Start_Date', 'End_Date',
     'Reporting_Frequency', 'Registration_Status', 'Assigned_Faculty_ID', 'Submitted_After_Deadline',
-    'Created_At', 'Updated_At', 'Final_Sign_Off'
+    'Created_At', 'Updated_At', 'Final_Sign_Off', 'Source_Of_Internship', 'Self_Declaration'
   ],
   Manager_Details: [
     'Student_ID', 'Manager_Name', 'Manager_Designation', 'Manager_Email', 'Manager_Phone',

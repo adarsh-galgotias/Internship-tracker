@@ -229,7 +229,7 @@ router.post('/report', async (req: AuthenticatedRequest, res: Response) => {
       const studentEmail = student.email;
       const studentName = student.name;
       const weekLabel = `Report #${reportNumber} (${dateRange})`;
-      const { sendManagerLogActionNotification } = await import('../services/email.service');
+      const { sendManagerLogActionNotification, getBaseUrl } = await import('../services/email.service');
       
       sendManagerLogActionNotification(
         studentEmail,
@@ -237,7 +237,8 @@ router.post('/report', async (req: AuthenticatedRequest, res: Response) => {
         managerName,
         weekLabel,
         'Approved',
-        performanceReview
+        performanceReview,
+        getBaseUrl(req)
       ).catch(err => console.error('Error sending manager log action email:', err));
     } catch (e) {
       console.error('Error triggering manager log action email:', e);

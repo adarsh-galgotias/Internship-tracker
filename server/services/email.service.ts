@@ -248,16 +248,21 @@ export async function sendManagerSetupEmail(to: string, managerName: string, stu
   return sendNotification(to, 'Activate Manager Account — Internship Portal', htmlBody);
 }
 
-export async function sendStudentProfileUpdateNotification(to: string, facultyName: string, studentName: string, rollNo: string): Promise<boolean> {
+export async function sendStudentProfileUpdateNotification(to: string, facultyName: string, studentName: string, rollNo: string, baseUrl?: string): Promise<boolean> {
   const safeFacultyName = escapeHtml(facultyName);
   const safeStudentName = escapeHtml(studentName);
   const safeRollNo = escapeHtml(rollNo);
+  const finalBaseUrl = cleanBaseUrl(baseUrl || APP_URL);
   const htmlBody = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
       <h2 style="color: #B21B1C; text-align: center;">Student Profile Updated</h2>
       <p>Dear Prof. ${safeFacultyName},</p>
       <p>This is to inform you that your allotted student, <strong>${safeStudentName}</strong> (Roll No: ${safeRollNo}), has updated or resubmitted their internship profile details.</p>
       <p>Please log in to the Internship Portal to review and verify their details if required.</p>
+      <div style="text-align: center; margin: 30px 0;">
+        <a href="${finalBaseUrl}" style="background-color: #B21B1C; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold; display: inline-block;">Log in to Portal</a>
+      </div>
+      <p style="word-break: break-all; color: #555; font-size: 14px;">Or copy and paste this link: <a href="${finalBaseUrl}">${finalBaseUrl}</a></p>
       <hr style="border: none; border-top: 1px solid #eee; margin-top: 30px;" />
       <p style="font-size: 12px; color: #888; text-align: center;">This is an automated message, please do not reply.</p>
     </div>
@@ -265,16 +270,21 @@ export async function sendStudentProfileUpdateNotification(to: string, facultyNa
   return sendNotification(to, `Student Profile Updated: ${safeStudentName} — Internship Portal`, htmlBody);
 }
 
-export async function sendStudentFinalReportNotification(to: string, facultyName: string, studentName: string, rollNo: string, attemptNumber: number): Promise<boolean> {
+export async function sendStudentFinalReportNotification(to: string, facultyName: string, studentName: string, rollNo: string, attemptNumber: number, baseUrl?: string): Promise<boolean> {
   const safeFacultyName = escapeHtml(facultyName);
   const safeStudentName = escapeHtml(studentName);
   const safeRollNo = escapeHtml(rollNo);
+  const finalBaseUrl = cleanBaseUrl(baseUrl || APP_URL);
   const htmlBody = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
       <h2 style="color: #B21B1C; text-align: center;">Final Internship Report Submitted</h2>
       <p>Dear Prof. ${safeFacultyName},</p>
       <p>Student <strong>${safeStudentName}</strong> (Roll No: ${safeRollNo}) has submitted their Final Internship Report (Attempt ${attemptNumber}) for your review and evaluation.</p>
       <p>Please log in to the Internship Portal, open the student's dossier, and evaluate their final report.</p>
+      <div style="text-align: center; margin: 30px 0;">
+        <a href="${finalBaseUrl}" style="background-color: #B21B1C; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold; display: inline-block;">Log in to Portal</a>
+      </div>
+      <p style="word-break: break-all; color: #555; font-size: 14px;">Or copy and paste this link: <a href="${finalBaseUrl}">${finalBaseUrl}</a></p>
       <hr style="border: none; border-top: 1px solid #eee; margin-top: 30px;" />
       <p style="font-size: 12px; color: #888; text-align: center;">This is an automated message, please do not reply.</p>
     </div>
@@ -282,12 +292,13 @@ export async function sendStudentFinalReportNotification(to: string, facultyName
   return sendNotification(to, `Final Report Submitted: ${safeStudentName} (Attempt ${attemptNumber}) — Internship Portal`, htmlBody);
 }
 
-export async function sendManagerLogActionNotification(to: string, studentName: string, managerName: string, weekLabel: string, status: string, feedback?: string): Promise<boolean> {
+export async function sendManagerLogActionNotification(to: string, studentName: string, managerName: string, weekLabel: string, status: string, feedback?: string, baseUrl?: string): Promise<boolean> {
   const safeStudentName = escapeHtml(studentName);
   const safeManagerName = escapeHtml(managerName);
   const safeWeekLabel = escapeHtml(weekLabel);
   const safeStatus = escapeHtml(status);
   const safeFeedback = escapeHtml(feedback || '');
+  const finalBaseUrl = cleanBaseUrl(baseUrl || APP_URL);
   const htmlBody = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
       <h2 style="color: ${status === 'Approved' ? '#2e7d32' : '#c62828'}; text-align: center;">Internship Progress Log ${safeStatus}</h2>
@@ -295,6 +306,10 @@ export async function sendManagerLogActionNotification(to: string, studentName: 
       <p>Your Reporting Manager, <strong>${safeManagerName}</strong>, has <strong>${safeStatus.toLowerCase()}</strong> your progress log for <strong>${safeWeekLabel}</strong>.</p>
       ${feedback ? `<div style="background-color: #f9f9f9; padding: 15px; border-left: 4px solid #B21B1C; margin: 20px 0;"><strong>Feedback / Remarks:</strong><br/>${safeFeedback}</div>` : ''}
       <p>Log in to the portal to view complete details.</p>
+      <div style="text-align: center; margin: 30px 0;">
+        <a href="${finalBaseUrl}" style="background-color: #B21B1C; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold; display: inline-block;">Log in to Portal</a>
+      </div>
+      <p style="word-break: break-all; color: #555; font-size: 14px;">Or copy and paste this link: <a href="${finalBaseUrl}">${finalBaseUrl}</a></p>
       <hr style="border: none; border-top: 1px solid #eee; margin-top: 30px;" />
       <p style="font-size: 12px; color: #888; text-align: center;">This is an automated message, please do not reply.</p>
     </div>
@@ -302,27 +317,49 @@ export async function sendManagerLogActionNotification(to: string, studentName: 
   return sendNotification(to, `Internship Log ${safeStatus}: ${safeWeekLabel} — Internship Portal`, htmlBody);
 }
 
-export async function sendFacultyReportEvaluationNotification(to: string, studentName: string, facultyName: string, status: string, marks?: number | string, feedback?: string): Promise<boolean> {
+export async function sendFacultyReportEvaluationNotification(to: string, studentName: string, facultyName: string, status: string, marks?: number | string, feedback?: string, baseUrl?: string): Promise<boolean> {
   const safeStudentName = escapeHtml(studentName);
   const safeFacultyName = escapeHtml(facultyName);
   const safeStatus = escapeHtml(status);
   const safeMarks = escapeHtml(String(marks || ''));
   const safeFeedback = escapeHtml(feedback || '');
+  const finalBaseUrl = cleanBaseUrl(baseUrl || APP_URL);
+  const isApproved = status === 'Approved';
+  
+  const signOffHtml = isApproved ? `
+    <div style="background-color: #e8f5e9; border: 1px solid #c8e6c9; padding: 15px; border-radius: 4px; margin: 20px 0;">
+      <h3 style="color: #2e7d32; margin-top: 0;">Faculty Sign-Off Completed!</h3>
+      <p style="margin-bottom: 0;">Congratulations! Prof. ${safeFacultyName} has completed the final sign-off for your internship portfolio. Your internship requirements have been fully verified and logged as complete.</p>
+    </div>
+  ` : '';
+
   const htmlBody = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
-      <h2 style="color: ${status === 'Approved' ? '#2e7d32' : '#c62828'}; text-align: center;">Final Report Evaluated: ${safeStatus}</h2>
+      <h2 style="color: ${isApproved ? '#2e7d32' : '#c62828'}; text-align: center;">Final Report Evaluated: ${safeStatus}</h2>
       <p>Dear ${safeStudentName},</p>
       <p>Your assigned Faculty Advisor, <strong>Prof. ${safeFacultyName}</strong>, has evaluated your Final Internship Report and marked it as <strong>${safeStatus}</strong>.</p>
+      
+      ${signOffHtml}
+      
       <div style="background-color: #f9f9f9; padding: 15px; border-radius: 4px; margin: 20px 0;">
         ${marks ? `<p style="margin: 5px 0;"><strong>Marks Awarded:</strong> ${safeMarks} / 100</p>` : ''}
         ${feedback ? `<p style="margin: 5px 0;"><strong>Feedback / Comments:</strong><br/>${safeFeedback}</p>` : ''}
       </div>
       <p>Please log in to the portal for complete details.</p>
+      <div style="text-align: center; margin: 30px 0;">
+        <a href="${finalBaseUrl}" style="background-color: #B21B1C; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold; display: inline-block;">Log in to Portal</a>
+      </div>
+      <p style="word-break: break-all; color: #555; font-size: 14px;">Or copy and paste this link: <a href="${finalBaseUrl}">${finalBaseUrl}</a></p>
       <hr style="border: none; border-top: 1px solid #eee; margin-top: 30px;" />
       <p style="font-size: 12px; color: #888; text-align: center;">This is an automated message, please do not reply.</p>
     </div>
   `;
-  return sendNotification(to, `Final Report Evaluated: ${safeStatus} — Internship Portal`, htmlBody);
+  
+  const subject = isApproved 
+    ? `Final Report Evaluated: Approved & Internship Sign-Off Completed — Internship Portal` 
+    : `Final Report Evaluated: ${safeStatus} — Internship Portal`;
+    
+  return sendNotification(to, subject, htmlBody);
 }
 
 export async function sendFacultySignOffNotification(to: string, studentName: string, facultyName: string): Promise<boolean> {
@@ -404,10 +441,12 @@ export async function sendStudentProfileStatusNotification(
   studentName: string,
   status: string,
   comments?: string,
-  rejectedFields?: string[]
+  rejectedFields?: string[],
+  baseUrl?: string
 ): Promise<boolean> {
   const safeName = escapeHtml(studentName || 'Student');
   const safeStatus = escapeHtml(status || 'N/A');
+  const finalBaseUrl = cleanBaseUrl(baseUrl || APP_URL);
   const isApproved = status === 'Approved';
   const statusColor = isApproved ? '#107C41' : '#B21B1C';
 
@@ -438,6 +477,10 @@ export async function sendStudentProfileStatusNotification(
       <p>Dear ${safeName},</p>
       <p>Your internship registration profile status has been updated to: <strong style="color: ${statusColor}; font-size: 1.1em;">${safeStatus}</strong>.</p>
       ${detailsHtml}
+      <div style="text-align: center; margin: 30px 0;">
+        <a href="${finalBaseUrl}" style="background-color: #B21B1C; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold; display: inline-block;">Log in to Portal</a>
+      </div>
+      <p style="word-break: break-all; color: #555; font-size: 14px;">Or copy and paste this link: <a href="${finalBaseUrl}">${finalBaseUrl}</a></p>
       <hr style="border: none; border-top: 1px solid #eee; margin-top: 30px;" />
       <p style="font-size: 12px; color: #888; text-align: center;">This is an automated message, please do not reply.</p>
     </div>
@@ -448,9 +491,11 @@ export async function sendStudentProfileStatusNotification(
 
 export async function sendStudentResultsPublishedNotification(
   to: string,
-  studentName: string
+  studentName: string,
+  baseUrl?: string
 ): Promise<boolean> {
   const safeName = escapeHtml(studentName || 'Student');
+  const finalBaseUrl = cleanBaseUrl(baseUrl || APP_URL);
 
   const htmlBody = `
     <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eee; border-radius: 10px;">
@@ -458,6 +503,10 @@ export async function sendStudentResultsPublishedNotification(
       <p>Dear ${safeName},</p>
       <p>This is to inform you that your final internship evaluation marks and feedback have been published on the portal.</p>
       <p>Please log in to your student dashboard to view your final evaluation summary.</p>
+      <div style="text-align: center; margin: 30px 0;">
+        <a href="${finalBaseUrl}" style="background-color: #B21B1C; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold; display: inline-block;">Log in to Portal</a>
+      </div>
+      <p style="word-break: break-all; color: #555; font-size: 14px;">Or copy and paste this link: <a href="${finalBaseUrl}">${finalBaseUrl}</a></p>
       <hr style="border: none; border-top: 1px solid #eee; margin-top: 30px;" />
       <p style="font-size: 12px; color: #888; text-align: center;">This is an automated message, please do not reply.</p>
     </div>

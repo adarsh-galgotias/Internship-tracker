@@ -190,13 +190,14 @@ router.post('/verify', async (req: AuthenticatedRequest, res: Response) => {
       const studentEmail = studentRow.get('Email');
       const studentName = studentRow.get('Name');
       if (studentEmail) {
-        const { sendStudentProfileStatusNotification } = await import('../services/email.service');
+        const { sendStudentProfileStatusNotification, getBaseUrl } = await import('../services/email.service');
         sendStudentProfileStatusNotification(
           studentEmail,
           studentName,
           status,
           finalComments,
-          finalRejectedFields
+          finalRejectedFields,
+          getBaseUrl(req)
         ).catch(err => console.error('Error sending profile status email to student:', err));
       }
     } catch (e) {
@@ -403,7 +404,7 @@ router.post('/evaluate-final-report', async (req: AuthenticatedRequest, res: Res
       const studentEmail = studentRow.get('Email');
       const studentName = studentRow.get('Name');
       const facultyName = req.user?.name || 'Faculty Advisor';
-      const { sendFacultyReportEvaluationNotification, sendFacultySignOffNotification } = await import('../services/email.service');
+      const { sendFacultyReportEvaluationNotification, getBaseUrl } = await import('../services/email.service');
       const { getFormSettings } = await import('../services/sheets.service');
       
       const settings = await getFormSettings();
@@ -418,16 +419,9 @@ router.post('/evaluate-final-report', async (req: AuthenticatedRequest, res: Res
         facultyName,
         status,
         emailMarks,
-        emailFeedback
+        emailFeedback,
+        getBaseUrl(req)
       ).catch(err => console.error('Error sending report evaluation email:', err));
-
-      if (status === 'Approved') {
-        sendFacultySignOffNotification(
-          studentEmail,
-          studentName,
-          facultyName
-        ).catch(err => console.error('Error sending sign-off email:', err));
-      }
     } catch (e) {
       console.error('Error triggering faculty action email to student:', e);
     }

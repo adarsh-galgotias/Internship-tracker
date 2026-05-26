@@ -181,7 +181,7 @@ router.put('/settings', async (req: AuthenticatedRequest, res: Response) => {
               .map(r => r.get('Student_ID'))
           );
 
-          const { sendStudentResultsPublishedNotification } = await import('../services/email.service');
+          const { sendStudentResultsPublishedNotification, getBaseUrl } = await import('../services/email.service');
           
           for (const sRow of studentRows) {
             const studentId = sRow.get('Student_ID');
@@ -189,7 +189,7 @@ router.put('/settings', async (req: AuthenticatedRequest, res: Response) => {
               const studentEmail = sRow.get('Email');
               const studentName = sRow.get('Name');
               if (studentEmail) {
-                sendStudentResultsPublishedNotification(studentEmail, studentName)
+                sendStudentResultsPublishedNotification(studentEmail, studentName, getBaseUrl(req))
                   .catch(err => console.error(`Error sending results publish email to ${studentEmail}:`, err));
               }
             }

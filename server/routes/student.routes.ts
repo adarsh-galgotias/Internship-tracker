@@ -265,12 +265,13 @@ router.put('/resubmit', async (req: AuthenticatedRequest, res: Response) => {
         if (facultyRow) {
           const facultyEmail = facultyRow.get('Email');
           const facultyName = facultyRow.get('Display_Name');
-          const { sendStudentProfileUpdateNotification } = await import('../services/email.service');
+          const { sendStudentProfileUpdateNotification, getBaseUrl } = await import('../services/email.service');
           sendStudentProfileUpdateNotification(
             facultyEmail,
             facultyName,
             studentRow.get('Name'),
-            studentRow.get('Roll_No')
+            studentRow.get('Roll_No'),
+            getBaseUrl(req)
           ).catch(err => console.error('Error sending profile update email:', err));
         }
       }
@@ -509,13 +510,14 @@ router.post('/final-report', async (req: AuthenticatedRequest, res: Response) =>
         if (facultyRow) {
           const facultyEmail = facultyRow.get('Email');
           const facultyName = facultyRow.get('Display_Name');
-          const { sendStudentFinalReportNotification } = await import('../services/email.service');
+          const { sendStudentFinalReportNotification, getBaseUrl } = await import('../services/email.service');
           sendStudentFinalReportNotification(
             facultyEmail,
             facultyName,
             studentRow.get('Name'),
             studentRow.get('Roll_No'),
-            attemptNumber
+            attemptNumber,
+            getBaseUrl(req)
           ).catch(err => console.error('Error sending final report email:', err));
         }
       }
