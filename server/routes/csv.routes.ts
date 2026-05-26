@@ -232,27 +232,34 @@ router.post('/import/students', async (req: AuthenticatedRequest, res: Response)
       const row = dataRows[i];
       if (row.length < 5 || !row.join('').trim()) continue; // Skip empty rows
 
-      const name = row[colIndex('name')];
-      const rollNo = row[colIndex('roll_no')];
-      const email = row[colIndex('email')];
-      const mobile = row[colIndex('mobile')];
-      const program = row[colIndex('program')];
-      const admissionYear = row[colIndex('admission_year')];
-      const section = row[colIndex('section')];
-      const specialisation = row[colIndex('specialisation')];
-      const company = row[colIndex('company')];
-      const designation = row[colIndex('designation')];
-      const offerLetterUrl = row[colIndex('offer_letter_url')];
-      const startDate = row[colIndex('start_date')];
-      const endDate = row[colIndex('end_date')];
-      const reportingFrequency = row[colIndex('reporting_frequency')];
-      const managerName = row[colIndex('manager_name')] || '';
-      const managerDesignation = row[colIndex('manager_designation')] || '';
-      const managerEmail = row[colIndex('manager_email')] || '';
-      const managerPhone = row[colIndex('manager_phone')] || '';
-      const hrName = row[colIndex('hr_name')] || '';
-      const hrEmail = row[colIndex('hr_email')] || '';
-      const hrPhone = row[colIndex('hr_phone')] || '';
+      const getValByHeader = (name: string) => {
+        const idx = colIndex(name);
+        return idx !== -1 ? row[idx] : undefined;
+      };
+
+      const name = getValByHeader('name');
+      const rollNo = getValByHeader('roll_no');
+      const email = getValByHeader('email');
+      const mobile = getValByHeader('mobile');
+      const program = getValByHeader('program');
+      const admissionYear = getValByHeader('admission_year');
+      const section = getValByHeader('section');
+      const specialisation = getValByHeader('specialisation');
+      const company = getValByHeader('company');
+      const designation = getValByHeader('designation');
+      const offerLetterUrl = getValByHeader('offer_letter_url');
+      const startDate = getValByHeader('start_date');
+      const endDate = getValByHeader('end_date');
+      const reportingFrequency = getValByHeader('reporting_frequency');
+      const managerName = getValByHeader('manager_name') || '';
+      const managerDesignation = getValByHeader('manager_designation') || '';
+      const managerEmail = getValByHeader('manager_email') || '';
+      const managerPhone = getValByHeader('manager_phone') || '';
+      const hrName = getValByHeader('hr_name') || '';
+      const hrEmail = getValByHeader('hr_email') || '';
+      const hrPhone = getValByHeader('hr_phone') || '';
+      const sourceOfInternship = getValByHeader('source_of_internship') || getValByHeader('sourceOfInternship') || 'Campus Placement';
+      const selfDeclaration = (getValByHeader('self_declaration') || getValByHeader('selfDeclaration') || '').toLowerCase() === 'true';
 
       if (!name || !rollNo || !email || !mobile) {
         errors.push(`Row ${i + 2}: Missing required fields (name, rollNo, email, mobile).`);
@@ -281,7 +288,7 @@ router.post('/import/students', async (req: AuthenticatedRequest, res: Response)
           registrationStatus: 'Approved', // Auto-approved on admin import
           submittedAfterDeadline: false,
           finalSignOff: (() => {
-            const rawStatus = row[colIndex('Faculty Sign-off Status')] || row[colIndex('faculty_signoff_status')] || row[colIndex('faculty_sign_off_status')] || '';
+            const rawStatus = getValByHeader('Faculty Sign-off Status') || getValByHeader('faculty_signoff_status') || getValByHeader('faculty_sign_off_status') || '';
             return (rawStatus.toLowerCase() === 'completed' || rawStatus.toLowerCase() === 'approved') ? 'completed' : 'pending';
           })(),
           managerName,
@@ -292,6 +299,8 @@ router.post('/import/students', async (req: AuthenticatedRequest, res: Response)
           hrName,
           hrEmail,
           hrPhone,
+          sourceOfInternship,
+          selfDeclaration,
           passwordHash: defaultHashed
         });
         imported++;
@@ -545,6 +554,22 @@ router.post('/import/allocations', async (req: AuthenticatedRequest, res: Respon
           Approved_At: getISTTimestamp(),
           Created_At: getISTTimestamp()
         }), 'importAllocationRowAdd');
+
+        // Notify Faculty on Student Allotment
+        try {
+          const facultyName = fac.get('Faculty_Name');
+          const facultyEmail = fac.get('Faculty_Email');
+          const { sendStudentAllotmentNotification } = await import('../services/email.service');
+          sendStudentAllotmentNotification(
+            facultyEmail,
+            facultyName,
+            student.get('Name'),
+            student.get('Roll_No'),
+            student.get('Company') || 'N/A'
+          ).catch(err => console.error('Error sending allotment email to faculty from CSV:', err));
+        } catch (e) {
+          console.error('Error triggering allotment email from CSV:', e);
+        }
 
         imported++;
       } catch (err: any) {

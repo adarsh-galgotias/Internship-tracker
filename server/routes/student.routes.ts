@@ -177,6 +177,29 @@ router.put('/resubmit', async (req: AuthenticatedRequest, res: Response) => {
     // 5. Clear cache to fix staleness on dashboard
     clearUsersCache();
 
+    // Notify assigned Faculty
+    try {
+      const facultyId = studentRow.get('Assigned_Faculty_ID');
+      if (facultyId) {
+        const usersSheet = doc.sheetsByTitle['User_Accounts'];
+        const usersRows = await usersSheet.getRows();
+        const facultyRow = usersRows.find(r => r.get('User_ID') === facultyId);
+        if (facultyRow) {
+          const facultyEmail = facultyRow.get('Email');
+          const facultyName = facultyRow.get('Display_Name');
+          const { sendStudentProfileUpdateNotification } = await import('../services/email.service');
+          sendStudentProfileUpdateNotification(
+            facultyEmail,
+            facultyName,
+            studentRow.get('Name'),
+            studentRow.get('Roll_No')
+          ).catch(err => console.error('Error sending profile update email:', err));
+        }
+      }
+    } catch (e) {
+      console.error('Error triggering profile resubmit email:', e);
+    }
+
     // 6. Log audit
     logAudit({
       recordId: studentId,
@@ -398,6 +421,29 @@ router.post('/final-report', async (req: AuthenticatedRequest, res: Response) =>
       Submitted_At: getISTTimestamp(),
       Reviewed_At: ''
     }), 'studentSubmitFinalReport');
+
+    // Notify assigned Faculty
+    try {
+      if (facultyId) {
+        const usersSheet = doc.sheetsByTitle['User_Accounts'];
+        const usersRows = await usersSheet.getRows();
+        const facultyRow = usersRows.find(r => r.get('User_ID') === facultyId);
+        if (facultyRow) {
+          const facultyEmail = facultyRow.get('Email');
+          const facultyName = facultyRow.get('Display_Name');
+          const { sendStudentFinalReportNotification } = await import('../services/email.service');
+          sendStudentFinalReportNotification(
+            facultyEmail,
+            facultyName,
+            studentRow.get('Name'),
+            studentRow.get('Roll_No'),
+            attemptNumber
+          ).catch(err => console.error('Error sending final report email:', err));
+        }
+      }
+    } catch (e) {
+      console.error('Error triggering final report submit email:', e);
+    }
 
     logAudit({
       recordId: studentId,

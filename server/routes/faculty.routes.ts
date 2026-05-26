@@ -246,21 +246,50 @@ router.post('/edit-student-field', async (req: AuthenticatedRequest, res: Respon
       frequency: 'Reporting_Frequency'
     };
 
-    const sheetField = fieldMapping[fieldName];
-    if (!sheetField) {
+    const managerMapping: Record<string, string> = {
+      managerName: 'Manager_Name',
+      managerDesignation: 'Manager_Designation',
+      managerEmail: 'Manager_Email',
+      managerPhone: 'Manager_Phone'
+    };
+
+    let originalValue = '';
+    
+    if (managerMapping[fieldName]) {
+      const sheetField = managerMapping[fieldName];
+      const managerSheet = doc.sheetsByTitle['Manager_Details'];
+      const managerRows = await managerSheet.getRows();
+      let managerRow = managerRows.find(r => r.get('Student_ID') === studentId);
+      
+      if (!managerRow) {
+        return res.status(404).json({ success: false, message: 'Manager details not found for this student.' });
+      }
+      
+      originalValue = managerRow.get(sheetField) || '';
+      if (originalValue === newValue) {
+        return res.json({ success: true, message: 'No changes detected.' });
+      }
+      
+      managerRow.set(sheetField, newValue);
+      managerRow.set('Updated_At', getISTTimestamp());
+      managerRow.set('Updated_By', 'Faculty');
+      await writeQueue.enqueue(() => managerRow.save(), 'facultyEditManagerField');
+      clearUsersCache();
+
+    } else if (fieldMapping[fieldName]) {
+      const sheetField = fieldMapping[fieldName];
+      originalValue = studentRow.get(sheetField) || '';
+      if (originalValue === newValue) {
+        return res.json({ success: true, message: 'No changes detected.' });
+      }
+      
+      studentRow.set(sheetField, newValue);
+      studentRow.set('Updated_At', getISTTimestamp());
+      await writeQueue.enqueue(() => studentRow.save(), 'facultyEditStudentField');
+      clearUsersCache();
+    } else {
       return res.status(400).json({ success: false, message: 'Invalid field name.' });
     }
-    const originalValue = studentRow.get(sheetField) || '';
-
-    if (originalValue === newValue) {
-      return res.json({ success: true, message: 'No changes detected.' });
-    }
-
-    // 1. Update Student sheet row
-    studentRow.set(sheetField, newValue);
-    studentRow.set('Updated_At', getISTTimestamp());
-    await writeQueue.enqueue(() => studentRow.save(), 'facultyEditStudentField');
-    clearUsersCache();
 
     // 2. Add history log to Field_Edit_History sheet
     const historySheet = doc.sheetsByTitle['Field_Edit_History'];
@@ -350,6 +379,33 @@ router.post('/evaluate-final-report', async (req: AuthenticatedRequest, res: Res
     }
 
     clearUsersCache();
+
+    // Notify Student
+    try {
+      const studentEmail = studentRow.get('Email');
+      const studentName = studentRow.get('Name');
+      const facultyName = req.user?.name || 'Faculty Advisor';
+      const { sendFacultyReportEvaluationNotification, sendFacultySignOffNotification } = await import('../services/email.service');
+      
+      sendFacultyReportEvaluationNotification(
+        studentEmail,
+        studentName,
+        facultyName,
+        status,
+        marks,
+        feedback
+      ).catch(err => console.error('Error sending report evaluation email:', err));
+
+      if (status === 'Approved') {
+        sendFacultySignOffNotification(
+          studentEmail,
+          studentName,
+          facultyName
+        ).catch(err => console.error('Error sending sign-off email:', err));
+      }
+    } catch (e) {
+      console.error('Error triggering faculty action email to student:', e);
+    }
 
     // Log audit trail
     logAudit({

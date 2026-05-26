@@ -515,6 +515,21 @@ router.post('/faculty/allocate', async (req: AuthenticatedRequest, res: Response
       Created_At: getISTTimestamp()
     }), 'addAllocationSheet');
 
+    // Notify Faculty on Student Allotment
+    try {
+      const facultyEmail = facultyRow.get('Faculty_Email');
+      const { sendStudentAllotmentNotification } = await import('../services/email.service');
+      sendStudentAllotmentNotification(
+        facultyEmail,
+        facultyName,
+        studentName,
+        studentRow.get('Roll_No'),
+        studentRow.get('Company') || 'N/A'
+      ).catch(err => console.error('Error sending allotment email to faculty:', err));
+    } catch (e) {
+      console.error('Error triggering allotment email:', e);
+    }
+
     // 5. Log audit
     logAudit({
       recordId: studentId,

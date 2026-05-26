@@ -143,7 +143,8 @@ function Layout() {
                {user && (
                  <div className="hidden md:flex flex-col text-right">
                    <span className="text-xs text-gray-400 font-semibold">Logged in as</span>
-                   <span className="text-sm text-white font-bold max-w-[150px] truncate">{user.name}</span>
+                   <span className="text-sm text-white font-bold max-w-[150px] truncate" title={user.name}>{user.name}</span>
+                   <span className="text-[10px] text-gray-400 max-w-[150px] truncate mt-0.5" title={user.email}>{user.email}</span>
                  </div>
                )}
 

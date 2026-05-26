@@ -573,17 +573,17 @@ export default function RegistrationForm() {
         </div>
 
         {/* Section 6: Reporting Frequency */}
+        {formData.sourceOfInternship === 'Campus Placement' && (
         <div className="bg-white border border-gray-100 p-6 sm:p-8 rounded-xl shadow-sm space-y-6">
           <h2 className="text-xl font-bold text-gray-900 border-b border-gray-100 pb-3">Reporting Frequency</h2>
           <div className="grid grid-cols-1 gap-y-6 gap-x-8 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <Select 
-                label="How often you would like to record your Internship report" 
-                value={formData.frequency} 
-                onChange={e => setFormData({ ...formData, frequency: e.target.value as any })} 
-                options={[{ value: 'Bi-Weekly', label: 'Bi-Weekly (Once in two weeks)' }]} 
-                error={errors.frequency} 
-              />
+              <label className="block text-xs font-bold text-gray-700 uppercase tracking-wide mb-1">
+                Your manager’s frequency of recording/updating your internship progress will be:
+              </label>
+              <div className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50 text-gray-700 text-sm font-medium">
+                Bi-weekly (Once in two weeks)
+              </div>
             </div>
             
             <div className="sm:col-span-2 p-4 bg-red-50 border border-red-100 rounded-md mt-2">
@@ -593,6 +593,7 @@ export default function RegistrationForm() {
             </div>
           </div>
         </div>
+        )}
 
         {/* Section 7: Self Declaration */}
         {formData.sourceOfInternship === 'Self Sourced' && (

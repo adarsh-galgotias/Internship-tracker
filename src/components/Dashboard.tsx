@@ -375,7 +375,7 @@ function StudentDashboard() {
         if (result.data.student.registrationStatus === 'Rejected' && result.data.verification) {
           const init: Record<string, string> = {};
           result.data.verification.rejectedFields?.forEach((field: string) => {
-            init[field] = result.data.student[field] || '';
+            init[field] = result.data.student[field] || result.data.manager?.[field] || '';
           });
           setResubmittingFields(init);
         }
@@ -816,7 +816,23 @@ function StudentDashboard() {
 
   const totalReports = generateReportSlots().length;
   const completedReports = reports.taskLogs.length;
-  const progressPercent = totalReports > 0 ? Math.round((completedReports / totalReports) * 100) : 0;
+  let progressPercent = 0;
+  if (student.sourceOfInternship === 'Self Sourced') {
+    const start = parseSafeDate(student.startDate).getTime();
+    const end = parseSafeDate(student.endDate).getTime();
+    const now = Date.now();
+    if (isNaN(start) || isNaN(end) || start >= end) {
+      progressPercent = 0;
+    } else if (now >= end) {
+      progressPercent = 100;
+    } else if (now <= start) {
+      progressPercent = 0;
+    } else {
+      progressPercent = Math.round(((now - start) / (end - start)) * 100);
+    }
+  } else {
+    progressPercent = totalReports > 0 ? Math.round((completedReports / totalReports) * 100) : 0;
+  }
 
   // Map database properties to legible frontend values
   const mapFieldToLabel = (f: string) => {
@@ -833,7 +849,11 @@ function StudentDashboard() {
       offerLetterUrl: 'Offer Letter Drive Link',
       startDate: 'Joining Date',
       endDate: 'Completion Date',
-      frequency: 'Reporting Frequency'
+      frequency: 'Reporting Frequency',
+      managerName: 'Manager Name',
+      managerDesignation: 'Manager Designation',
+      managerEmail: 'Manager Email',
+      managerPhone: 'Manager Phone'
     };
     return keys[f] || f;
   };
@@ -1091,6 +1111,11 @@ function StudentDashboard() {
         </div>
       )}
 
+      {/* Activity Log Moved Up */}
+      <div className="mb-8">
+        <MyActivityLog />
+      </div>
+
       {student.sourceOfInternship !== 'Self Sourced' && (
         <>
           {/* Progress & Log Cycles */}
@@ -1149,17 +1174,19 @@ function StudentDashboard() {
             </div>
           </div>
 
-          <div className="mt-8 print:hidden">
-            <div className="flex justify-between text-xs font-bold text-gray-500 mb-2">
-              <span>Overall Progression</span>
-              <span>{progressPercent}% Complete</span>
-            </div>
-            <div className="h-2.5 w-full bg-gray-100 rounded-full overflow-hidden border border-gray-200">
-              <div className="h-full bg-green-600 transition-all duration-500" style={{ width: `${progressPercent}%` }}></div>
-            </div>
-          </div>
         </>
       )}
+
+      {/* Moved out of Self Sourced condition so it shows for both */}
+      <div className="mt-8 print:hidden">
+        <div className="flex justify-between text-xs font-bold text-gray-500 mb-2">
+          <span>Overall Progression</span>
+          <span>{progressPercent}% Complete</span>
+        </div>
+        <div className="h-2.5 w-full bg-gray-100 rounded-full overflow-hidden border border-gray-200">
+          <div className="h-full bg-green-600 transition-all duration-500" style={{ width: `${progressPercent}%` }}></div>
+        </div>
+      </div>
 
       {/* Final Internship Report Section */}
       <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm mt-8">
@@ -1170,29 +1197,113 @@ function StudentDashboard() {
         <div className="p-6 sm:p-8 space-y-6">
           <p className="text-sm text-gray-600 leading-relaxed">Submit your comprehensive final internship report in PDF format for faculty evaluation. You are allowed up to 3 attempts.</p>
           
-          {reports.finalEvaluations && reports.finalEvaluations.length > 0 && (
-            <div className="space-y-4">
-              <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">Previous Submissions</h3>
-              {reports.finalEvaluations.map((evalRecord: any, idx: number) => (
-                <div key={idx} className="p-4 bg-gray-50 border border-gray-200 rounded-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                  <div>
-                    <div className="font-semibold text-sm text-gray-900">Attempt {evalRecord.attemptNumber} <span className={`ml-2 text-[10px] px-2 py-0.5 rounded uppercase font-bold tracking-wider ${evalRecord.status === 'Approved' || evalRecord.status === 'completed' ? 'bg-green-100 text-green-800 border border-green-200' : evalRecord.status === 'Rejected' ? 'bg-red-100 text-red-800 border border-red-200' : 'bg-yellow-100 text-yellow-800 border border-yellow-200'}`}>{evalRecord.status}</span></div>
-                    <div className="text-xs text-gray-500 mt-1">Submitted on: {evalRecord.submittedAt}</div>
-                    {evalRecord.feedback && (
-                      <div className="mt-2 text-sm text-gray-700 bg-white p-3 rounded border border-gray-100 shadow-sm"><span className="font-bold block text-xs text-gray-500 mb-1 uppercase tracking-wider">Faculty Feedback</span> {evalRecord.feedback}</div>
-                    )}
-                    {evalRecord.marks && (
-                      <div className="mt-2 text-sm text-gray-700 bg-white inline-block px-3 py-1.5 rounded border border-gray-100 shadow-sm"><span className="font-bold text-gray-500 uppercase tracking-wider text-xs mr-2">Marks Awarded</span> <span className="font-black text-[#B21B1C]">{evalRecord.marks} / 100</span></div>
-                    )}
+          {reports.finalEvaluations && reports.finalEvaluations.length > 0 && (() => {
+            const approvedIdx = reports.finalEvaluations.findIndex((e: any) => e.status === 'Approved' || e.status === 'completed');
+            const featuredIdx = approvedIdx !== -1 ? approvedIdx : reports.finalEvaluations.length - 1;
+            const featuredRecord = reports.finalEvaluations[featuredIdx];
+            const olderRecords = reports.finalEvaluations.filter((_: any, idx: number) => idx !== featuredIdx);
+            
+            return (
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">
+                    {approvedIdx !== -1 ? "Approved Submission" : "Active Submission (Pending Review)"}
+                  </h3>
+                  <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                    <div>
+                      <div className="font-semibold text-sm text-gray-900 font-sans">
+                        Attempt {featuredRecord.attemptNumber}
+                        <span className={`ml-2 text-[10px] px-2 py-0.5 rounded uppercase font-bold tracking-wider ${
+                          featuredRecord.status === 'Approved' || featuredRecord.status === 'completed'
+                            ? 'bg-green-100 text-green-800 border border-green-200'
+                            : featuredRecord.status === 'Rejected'
+                              ? 'bg-red-100 text-red-800 border border-red-200'
+                              : 'bg-yellow-100 text-yellow-800 border border-yellow-200'
+                        }`}>
+                          {featuredRecord.status}
+                        </span>
+                        {approvedIdx === -1 && (
+                          <span className="ml-2 text-[10px] px-2 py-0.5 rounded uppercase font-bold tracking-wider bg-blue-100 text-blue-800 border border-blue-200">
+                            Active
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-gray-500 mt-1">Submitted on: {featuredRecord.submittedAt}</div>
+                      {featuredRecord.feedback && (
+                        <div className="mt-2 text-sm text-gray-700 bg-white p-3 rounded border border-gray-100 shadow-sm">
+                          <span className="font-bold block text-xs text-gray-500 mb-1 uppercase tracking-wider">Faculty Feedback</span>
+                          {featuredRecord.feedback}
+                        </div>
+                      )}
+                      {featuredRecord.marks && (
+                        <div className="mt-2 text-sm text-gray-700 bg-white inline-block px-3 py-1.5 rounded border border-gray-100 shadow-sm">
+                          <span className="font-bold text-gray-500 uppercase tracking-wider text-xs mr-2">Marks Awarded</span>
+                          <span className="font-black text-[#B21B1C]">{featuredRecord.marks} / 100</span>
+                        </div>
+                      )}
+                    </div>
+                    <a href={featuredRecord.fileUrl} target="_blank" rel="noreferrer" className="text-sm font-semibold flex items-center gap-1 px-4 py-2 bg-white border border-gray-200 shadow-sm rounded-lg hover:bg-gray-50 transition-colors">
+                      View Report
+                      <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path>
+                      </svg>
+                    </a>
                   </div>
-                  <a href={evalRecord.fileUrl} target="_blank" rel="noreferrer" className="text-sm font-semibold flex items-center gap-1 px-4 py-2 bg-white border border-gray-200 shadow-sm rounded-lg hover:bg-gray-50 transition-colors">
-                    View Report
-                    <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
-                  </a>
                 </div>
-              ))}
-            </div>
-          )}
+
+                {olderRecords.length > 0 && (
+                  <details className="group border border-gray-200 rounded-lg bg-white overflow-hidden mt-4">
+                    <summary className="flex justify-between items-center p-4 font-bold text-xs uppercase text-gray-500 cursor-pointer hover:bg-gray-50 select-none">
+                      <span>Previous Submissions ({olderRecords.length})</span>
+                      <span className="transition group-open:rotate-180">
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" /></svg>
+                      </span>
+                    </summary>
+                    <div className="p-4 border-t border-gray-200 bg-gray-50/50 space-y-4">
+                      {olderRecords.map((evalRecord: any, oIdx: number) => (
+                        <div key={oIdx} className="p-4 bg-white border border-gray-100 rounded-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shadow-sm">
+                          <div>
+                            <div className="font-semibold text-sm text-gray-900">
+                              Attempt {evalRecord.attemptNumber}
+                              <span className={`ml-2 text-[10px] px-2 py-0.5 rounded uppercase font-bold tracking-wider ${
+                                evalRecord.status === 'Approved' || evalRecord.status === 'completed'
+                                  ? 'bg-green-100 text-green-800 border border-green-200'
+                                  : evalRecord.status === 'Rejected'
+                                    ? 'bg-red-100 text-red-800 border border-red-200'
+                                    : 'bg-yellow-100 text-yellow-800 border border-yellow-200'
+                              }`}>
+                                {evalRecord.status}
+                              </span>
+                              <span className="ml-2 text-[10px] px-2 py-0.5 rounded uppercase font-bold tracking-wider bg-gray-100 text-gray-400 border border-gray-200">
+                                Inactive
+                              </span>
+                            </div>
+                            <div className="text-xs text-gray-500 mt-1">Submitted on: {evalRecord.submittedAt}</div>
+                            {evalRecord.feedback && (
+                              <div className="mt-2 text-sm text-gray-700 bg-gray-50 p-3 rounded border border-gray-100 shadow-sm">
+                                <span className="font-bold block text-xs text-gray-500 mb-1 uppercase tracking-wider">Faculty Feedback</span>
+                                {evalRecord.feedback}
+                              </div>
+                            )}
+                            {evalRecord.marks && (
+                              <div className="mt-2 text-sm text-gray-700 bg-gray-50 inline-block px-3 py-1.5 rounded border border-gray-100 shadow-sm">
+                                <span className="font-bold text-gray-500 uppercase tracking-wider text-xs mr-2">Marks Awarded</span>
+                                <span className="font-black text-[#B21B1C]">{evalRecord.marks} / 100</span>
+                              </div>
+                            )}
+                          </div>
+                          <a href={evalRecord.fileUrl} target="_blank" rel="noreferrer" className="text-sm font-semibold flex items-center gap-1 px-4 py-2 bg-white border border-gray-200 shadow-sm rounded-lg hover:bg-gray-50 transition-colors">
+                            View Report
+                            <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                          </a>
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                )}
+              </div>
+            );
+          })()}
 
           {(!reports.finalEvaluations || reports.finalEvaluations.length < 3) && (!reports.finalEvaluations?.some((e:any) => e.status === 'Approved' || e.status === 'completed')) && (
              <form onSubmit={handleFinalReportSubmit} className="mt-6 space-y-4 pt-6 border-t border-gray-100">
@@ -1228,8 +1339,6 @@ function StudentDashboard() {
           )}
         </div>
       </div>
-
-      <MyActivityLog />
     </div>
   );
 }
@@ -1388,6 +1497,16 @@ function FacultyDashboard() {
     setRejectedFields([]);
     setRejectionComments('');
     setShowVerifyModal(true);
+  };
+
+  const handleOpenSignOff = (student: StudentJoinedData) => {
+    setSelectedStudent(student);
+    setTimeout(() => {
+      const element = document.getElementById('final-reports-section');
+      if (element) {
+        element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 150);
   };
 
   const handleFieldCheckbox = (field: string) => {
@@ -1635,9 +1754,15 @@ function FacultyDashboard() {
                           View Details
                         </Button>
                         {s.student.registrationStatus === 'Approved' && progressPercent === 100 && s.student.finalSignOff !== 'completed' && (
-                          <Button className="px-3 py-1.5 text-xs font-bold bg-green-600 hover:bg-green-700 text-white animate-pulse" onClick={() => handleOpenSignOff(s)}>
-                            Sign Off
-                          </Button>
+                          s.reports?.finalEvaluations && s.reports.finalEvaluations.length > 0 ? (
+                            <Button className="px-3 py-1.5 text-xs font-bold bg-green-600 hover:bg-green-700 text-white animate-pulse" onClick={() => handleOpenSignOff(s)}>
+                              Sign Off
+                            </Button>
+                          ) : (
+                            <Button disabled className="px-3 py-1.5 text-xs font-bold bg-gray-200 text-gray-400 cursor-not-allowed" onClick={() => {}}>
+                              Internship report submission pending
+                            </Button>
+                          )
                         )}
                         <Button className="px-3 py-1.5 text-xs font-bold" onClick={() => handleOpenVerify(s)}>
                           Verify
@@ -1668,6 +1793,8 @@ function FacultyDashboard() {
                 <h4 className="text-xs uppercase font-bold text-[#B21B1C] tracking-wider border-b border-gray-100 pb-2">Academic & Internship Details</h4>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
                   {[
+                    { label: 'Source of Internship', key: 'sourceOfInternship', value: selectedStudent.student.sourceOfInternship || 'N/A' },
+                    ...(selectedStudent.student.sourceOfInternship === 'Self Sourced' ? [{ label: 'Self Declaration', key: 'selfDeclaration', value: selectedStudent.student.selfDeclaration ? 'Accepted by Student' : 'Not Provided' }] : []),
                     { label: 'Student Name', key: 'name', value: selectedStudent.student.name },
                     { label: 'Roll Number', key: 'rollNo', value: selectedStudent.student.rollNo },
                     { label: 'Mobile Number', key: 'mobile', value: selectedStudent.student.mobile },
@@ -1679,7 +1806,7 @@ function FacultyDashboard() {
                     { label: 'Designation', key: 'designation', value: selectedStudent.student.designation },
                     { label: 'Joining Date', key: 'startDate', value: selectedStudent.student.startDate, isDate: true },
                     { label: 'Completion Date', key: 'endDate', value: selectedStudent.student.endDate, isDate: true },
-                    { label: 'Frequency', key: 'reportingFrequency', value: selectedStudent.student.reportingFrequency, isSelect: true, options: ['Bi-Weekly'] }
+                    { label: 'Frequency', key: 'reportingFrequency', value: selectedStudent.student.sourceOfInternship === 'Self Sourced' ? 'Not Applicable/Relevant' : 'Bi-Weekly', isSelect: selectedStudent.student.sourceOfInternship !== 'Self Sourced', options: ['Bi-Weekly'] }
                   ].map((field) => (
                     <div key={field.key} className="flex justify-between items-center py-2 border-b border-gray-50">
                       <div className="w-1/3 text-xs font-bold text-gray-400 uppercase">{field.label}</div>
@@ -1729,7 +1856,9 @@ function FacultyDashboard() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                 <div className="space-y-2">
                   <h4 className="text-xs uppercase font-bold text-[#B21B1C] tracking-wider border-b border-gray-100 pb-2">HR Representative Details</h4>
-                  {selectedStudent.hr ? (
+                  {selectedStudent.student.sourceOfInternship === 'Campus Placement' ? (
+                    <div className="text-sm text-gray-400 italic mt-2">Not Applicable/Relevant</div>
+                  ) : selectedStudent.hr ? (
                     <div className="space-y-1 text-sm text-gray-700">
                       <div>Name: <span className="font-semibold text-gray-900">{selectedStudent.hr.hrName}</span></div>
                       <div>Email: <span className="font-semibold text-gray-900">{selectedStudent.hr.hrEmail}</span></div>
@@ -1752,79 +1881,165 @@ function FacultyDashboard() {
               </div>
 
               {/* Submitted Logs / Reviews */}
-              <div className="space-y-4 pt-4 border-t border-gray-100">
-                <h4 className="text-xs uppercase font-bold text-[#B21B1C] tracking-wider border-b border-gray-100 pb-2">Submitted Reports Evaluations</h4>
-                {(!selectedStudent.reports?.taskLogs || selectedStudent.reports.taskLogs.length === 0) ? (
-                  <p className="text-xs text-gray-400 italic">No progress evaluations logged for this student.</p>
-                ) : (
-                  <div className="space-y-6">
-                    {selectedStudent.reports.taskLogs.map((log) => {
-                      const review = selectedStudent.reports?.reviews?.find(r => r.reportNumber === log.reportNumber);
-                      return (
-                        <div key={log.logId} className="p-4 bg-gray-50 border border-gray-100 rounded-xl space-y-3">
-                          <div className="flex justify-between items-center flex-wrap gap-2">
-                            <span className="text-xs font-bold text-[#B21B1C] uppercase tracking-wide">Report Cycle #{log.reportNumber} ({log.dateRange})</span>
-                            <span className="text-[10px] text-gray-400 font-bold uppercase">Submitted At {log.submittedAt}</span>
-                          </div>
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm leading-relaxed">
-                            <div>
-                              <div className="text-[10px] font-bold text-gray-400 uppercase">Core Task details</div>
-                              <p className="text-gray-700 mt-1">{log.taskDetails}</p>
+              {selectedStudent.student.sourceOfInternship !== 'Self Sourced' && (
+                <div className="space-y-4 pt-4 border-t border-gray-100">
+                  <h4 className="text-xs uppercase font-bold text-[#B21B1C] tracking-wider border-b border-gray-100 pb-2">Submitted Reports Evaluations</h4>
+                  {(!selectedStudent.reports?.taskLogs || selectedStudent.reports.taskLogs.length === 0) ? (
+                    <p className="text-xs text-gray-400 italic">No progress evaluations logged for this student.</p>
+                  ) : (
+                    <div className="space-y-6">
+                      {selectedStudent.reports.taskLogs.map((log) => {
+                        const review = selectedStudent.reports?.reviews?.find(r => r.reportNumber === log.reportNumber);
+                        return (
+                          <div key={log.logId} className="p-4 bg-gray-50 border border-gray-100 rounded-xl space-y-3">
+                            <div className="flex justify-between items-center flex-wrap gap-2">
+                              <span className="text-xs font-bold text-[#B21B1C] uppercase tracking-wide">Report Cycle #{log.reportNumber} ({log.dateRange})</span>
+                              <span className="text-[10px] text-gray-400 font-bold uppercase">Submitted At {log.submittedAt}</span>
                             </div>
-                            <div>
-                              <div className="text-[10px] font-bold text-gray-400 uppercase">Manager review details</div>
-                              <p className="text-gray-700 mt-1">{review?.reviewDetails || 'N/A'}</p>
-                              {review && (review.q1OverallPerformance || review.q2LikelyToHire) && (
-                                <div className="mt-2 text-xs font-bold text-[#B21B1C] flex gap-4">
-                                  <span>★ Performance: {review.q1OverallPerformance}/5</span>
-                                  <span>★ Hire Likelihood: {review.q2LikelyToHire}/5</span>
-                                </div>
-                              )}
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm leading-relaxed">
+                              <div>
+                                <div className="text-[10px] font-bold text-gray-400 uppercase">Core Task details</div>
+                                <p className="text-gray-700 mt-1">{log.taskDetails}</p>
+                              </div>
+                              <div>
+                                <div className="text-[10px] font-bold text-gray-400 uppercase">Manager review details</div>
+                                <p className="text-gray-700 mt-1">{review?.reviewDetails || 'N/A'}</p>
+                                {review && (review.q1OverallPerformance || review.q2LikelyToHire) && (
+                                  <div className="mt-2 text-xs font-bold text-[#B21B1C] flex gap-4">
+                                    <span>★ Performance: {review.q1OverallPerformance}/5</span>
+                                    <span>★ Hire Likelihood: {review.q2LikelyToHire}/5</span>
+                                  </div>
+                                )}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Final Internship Report Evaluation */}
-              <div className="space-y-4 pt-4 border-t border-gray-100">
+              <div id="final-reports-section" className="space-y-4 pt-4 border-t border-gray-100">
                 <h4 className="text-xs uppercase font-bold text-[#B21B1C] tracking-wider border-b border-gray-100 pb-2">Final Internship Reports</h4>
                 {(!selectedStudent.reports?.finalEvaluations || selectedStudent.reports.finalEvaluations.length === 0) ? (
                   <p className="text-xs text-gray-400 italic">No final report submitted by the student yet.</p>
-                ) : (
-                  <div className="space-y-4">
-                    {selectedStudent.reports.finalEvaluations.map((evalRecord: any, idx: number) => (
-                      <div key={idx} className="p-4 bg-gray-50 border border-gray-200 rounded-lg flex flex-col justify-between items-start gap-4">
-                        <div className="w-full flex justify-between items-start flex-col sm:flex-row gap-3">
-                          <div>
-                            <div className="font-semibold text-sm text-gray-900">Attempt {evalRecord.attemptNumber} <span className={`ml-2 text-[10px] px-2 py-0.5 rounded uppercase font-bold tracking-wider ${evalRecord.status === 'Approved' || evalRecord.status === 'completed' ? 'bg-green-100 text-green-800 border border-green-200' : evalRecord.status === 'Rejected' ? 'bg-red-100 text-red-800 border border-red-200' : 'bg-yellow-100 text-yellow-800 border border-yellow-200'}`}>{evalRecord.status}</span></div>
-                            <div className="text-xs text-gray-500 mt-1">Submitted on: {evalRecord.submittedAt}</div>
-                          </div>
-                          <a href={evalRecord.fileUrl} target="_blank" rel="noreferrer" className="text-sm font-semibold flex items-center gap-1 px-4 py-2 bg-white border border-gray-200 shadow-sm rounded-lg hover:bg-gray-50 transition-colors text-[#B21B1C]">
-                            View Report PDF
-                            <svg className="w-4 h-4 text-[#B21B1C]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
-                          </a>
+                ) : (() => {
+                  const approvedIdx = selectedStudent.reports.finalEvaluations.findIndex((e: any) => e.status === 'Approved' || e.status === 'completed');
+                  const featuredIdx = approvedIdx !== -1 ? approvedIdx : selectedStudent.reports.finalEvaluations.length - 1;
+                  const featuredRecord = selectedStudent.reports.finalEvaluations[featuredIdx];
+                  const olderRecords = selectedStudent.reports.finalEvaluations.filter((_: any, idx: number) => idx !== featuredIdx);
+
+                  return (
+                    <div className="space-y-4">
+                      {/* Active/Approved Submission for Faculty */}
+                      <div className="space-y-2">
+                        <div className="font-semibold text-xs text-gray-400 uppercase tracking-wider">
+                          {approvedIdx !== -1 ? "Approved Submission" : "Latest Submission (Active)"}
                         </div>
-                        {evalRecord.feedback && (
-                          <div className="text-sm text-gray-700 bg-white p-3 w-full rounded border border-gray-100 shadow-sm"><span className="font-bold block text-xs text-gray-500 mb-1 uppercase tracking-wider">Faculty Feedback</span> {evalRecord.feedback}</div>
-                        )}
-                        {evalRecord.marks && (
-                          <div className="text-sm text-gray-700 bg-white inline-block px-3 py-1.5 rounded border border-gray-100 shadow-sm"><span className="font-bold text-gray-500 uppercase tracking-wider text-xs mr-2">Marks Awarded</span> <span className="font-black text-[#B21B1C]">{evalRecord.marks} / 100</span></div>
-                        )}
-                        {evalRecord.status === 'Pending' && (
-                          <div className="mt-2 flex justify-end w-full">
-                            <Button className="px-4 py-2 text-xs font-bold bg-green-600 hover:bg-green-700 text-white animate-pulse" onClick={() => handleOpenEvalModal(selectedStudent, evalRecord)}>
-                              Evaluate Report
-                            </Button>
+                        <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg flex flex-col justify-between items-start gap-4">
+                          <div className="w-full flex justify-between items-start flex-col sm:flex-row gap-3">
+                            <div>
+                              <div className="font-semibold text-sm text-gray-900">
+                                Attempt {featuredRecord.attemptNumber}
+                                <span className={`ml-2 text-[10px] px-2 py-0.5 rounded uppercase font-bold tracking-wider ${
+                                  featuredRecord.status === 'Approved' || featuredRecord.status === 'completed'
+                                    ? 'bg-green-100 text-green-800 border border-green-200'
+                                    : featuredRecord.status === 'Rejected'
+                                      ? 'bg-red-100 text-red-800 border border-red-200'
+                                      : 'bg-yellow-100 text-yellow-800 border border-yellow-200'
+                                }`}>
+                                  {featuredRecord.status}
+                                </span>
+                              </div>
+                              <div className="text-xs text-gray-500 mt-1">Submitted on: {featuredRecord.submittedAt}</div>
+                            </div>
+                            <a href={featuredRecord.fileUrl} target="_blank" rel="noreferrer" className="text-sm font-semibold flex items-center gap-1 px-4 py-2 bg-white border border-gray-200 shadow-sm rounded-lg hover:bg-gray-50 transition-colors text-[#B21B1C]">
+                              View Report PDF
+                              <svg className="w-4 h-4 text-[#B21B1C]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path>
+                              </svg>
+                            </a>
                           </div>
-                        )}
+                          {featuredRecord.feedback && (
+                            <div className="text-sm text-gray-700 bg-white p-3 w-full rounded border border-gray-100 shadow-sm">
+                              <span className="font-bold block text-xs text-gray-500 mb-1 uppercase tracking-wider">Faculty Feedback</span>
+                              {featuredRecord.feedback}
+                            </div>
+                          )}
+                          {featuredRecord.marks && (
+                            <div className="text-sm text-gray-700 bg-white inline-block px-3 py-1.5 rounded border border-gray-100 shadow-sm">
+                              <span className="font-bold text-gray-500 uppercase tracking-wider text-xs mr-2">Marks Awarded</span>
+                              <span className="font-black text-[#B21B1C]">{featuredRecord.marks} / 100</span>
+                            </div>
+                          )}
+                          {featuredRecord.status === 'Pending' && (
+                            <div className="mt-2 flex justify-end w-full">
+                              <Button className="px-4 py-2 text-xs font-bold bg-green-600 hover:bg-green-700 text-white animate-pulse" onClick={() => handleOpenEvalModal(selectedStudent, featuredRecord)}>
+                                Evaluate Report
+                              </Button>
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    ))}
-                  </div>
-                )}
+
+                      {/* Older submissions inside collapsible details */}
+                      {olderRecords.length > 0 && (
+                        <details className="group border border-gray-200 rounded-lg bg-white overflow-hidden mt-4">
+                          <summary className="flex justify-between items-center p-4 font-bold text-xs uppercase text-gray-500 cursor-pointer hover:bg-gray-50 select-none">
+                            <span>Previous Submissions ({olderRecords.length})</span>
+                            <span className="transition group-open:rotate-180">
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" /></svg>
+                            </span>
+                          </summary>
+                          <div className="p-4 border-t border-gray-200 bg-gray-50/50 space-y-4">
+                            {olderRecords.map((evalRecord: any, oIdx: number) => (
+                              <div key={oIdx} className="p-4 bg-white border border-gray-100 rounded-lg flex flex-col justify-between items-start gap-4 shadow-sm">
+                                <div className="w-full flex justify-between items-start flex-col sm:flex-row gap-3">
+                                  <div>
+                                    <div className="font-semibold text-sm text-gray-900">
+                                      Attempt {evalRecord.attemptNumber}
+                                      <span className={`ml-2 text-[10px] px-2 py-0.5 rounded uppercase font-bold tracking-wider ${
+                                        evalRecord.status === 'Approved' || evalRecord.status === 'completed'
+                                          ? 'bg-green-100 text-green-800 border border-green-200'
+                                          : evalRecord.status === 'Rejected'
+                                            ? 'bg-red-100 text-red-800 border border-red-200'
+                                            : 'bg-yellow-100 text-yellow-800 border border-yellow-200'
+                                      }`}>
+                                        {evalRecord.status}
+                                      </span>
+                                      <span className="ml-2 text-[10px] px-2 py-0.5 rounded uppercase font-bold tracking-wider bg-gray-100 text-gray-400 border border-gray-200">
+                                        Inactive
+                                      </span>
+                                    </div>
+                                    <div className="text-xs text-gray-500 mt-1">Submitted on: {evalRecord.submittedAt}</div>
+                                  </div>
+                                  <a href={evalRecord.fileUrl} target="_blank" rel="noreferrer" className="text-sm font-semibold flex items-center gap-1 px-4 py-2 bg-white border border-gray-200 shadow-sm rounded-lg hover:bg-gray-50 transition-colors text-gray-500">
+                                    View Report PDF
+                                    <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                                  </a>
+                                </div>
+                                {evalRecord.feedback && (
+                                  <div className="text-sm text-gray-700 bg-gray-50 p-3 w-full rounded border border-gray-100 shadow-sm">
+                                    <span className="font-bold block text-xs text-gray-500 mb-1 uppercase tracking-wider">Faculty Feedback</span>
+                                    {evalRecord.feedback}
+                                  </div>
+                                )}
+                                {evalRecord.marks && (
+                                  <div className="text-sm text-gray-700 bg-gray-50 inline-block px-3 py-1.5 rounded border border-gray-100 shadow-sm">
+                                    <span className="font-bold text-gray-500 uppercase tracking-wider text-xs mr-2">Marks Awarded</span>
+                                    <span className="font-black text-gray-600">{evalRecord.marks} / 100</span>
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </details>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
             
@@ -1880,7 +2095,13 @@ function FacultyDashboard() {
                       { label: 'Offer Letter link', key: 'offerLetterUrl' },
                       { label: 'Start Date', key: 'startDate' },
                       { label: 'End Date', key: 'endDate' },
-                      { label: 'Frequency', key: 'frequency' }
+                      { label: 'Frequency', key: 'frequency' },
+                      ...(selectedStudent?.student.sourceOfInternship === 'Campus Placement' ? [
+                        { label: 'Manager Name', key: 'managerName' },
+                        { label: 'Manager Designation', key: 'managerDesignation' },
+                        { label: 'Manager Email', key: 'managerEmail' },
+                        { label: 'Manager Phone', key: 'managerPhone' }
+                      ] : [])
                     ].map((item) => (
                       <label key={item.key} className="flex items-center gap-2 p-2 bg-gray-50 border border-gray-200 rounded cursor-pointer select-none">
                         <input

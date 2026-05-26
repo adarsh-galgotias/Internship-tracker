@@ -247,3 +247,154 @@ export async function sendManagerSetupEmail(to: string, managerName: string, stu
   `;
   return sendNotification(to, 'Activate Manager Account — Internship Portal', htmlBody);
 }
+
+export async function sendStudentProfileUpdateNotification(to: string, facultyName: string, studentName: string, rollNo: string): Promise<boolean> {
+  const safeFacultyName = escapeHtml(facultyName);
+  const safeStudentName = escapeHtml(studentName);
+  const safeRollNo = escapeHtml(rollNo);
+  const htmlBody = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
+      <h2 style="color: #B21B1C; text-align: center;">Student Profile Updated</h2>
+      <p>Dear Prof. ${safeFacultyName},</p>
+      <p>This is to inform you that your allotted student, <strong>${safeStudentName}</strong> (Roll No: ${safeRollNo}), has updated or resubmitted their internship profile details.</p>
+      <p>Please log in to the Internship Portal to review and verify their details if required.</p>
+      <hr style="border: none; border-top: 1px solid #eee; margin-top: 30px;" />
+      <p style="font-size: 12px; color: #888; text-align: center;">This is an automated message, please do not reply.</p>
+    </div>
+  `;
+  return sendNotification(to, `Student Profile Updated: ${safeStudentName} — Internship Portal`, htmlBody);
+}
+
+export async function sendStudentFinalReportNotification(to: string, facultyName: string, studentName: string, rollNo: string, attemptNumber: number): Promise<boolean> {
+  const safeFacultyName = escapeHtml(facultyName);
+  const safeStudentName = escapeHtml(studentName);
+  const safeRollNo = escapeHtml(rollNo);
+  const htmlBody = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
+      <h2 style="color: #B21B1C; text-align: center;">Final Internship Report Submitted</h2>
+      <p>Dear Prof. ${safeFacultyName},</p>
+      <p>Student <strong>${safeStudentName}</strong> (Roll No: ${safeRollNo}) has submitted their Final Internship Report (Attempt ${attemptNumber}) for your review and evaluation.</p>
+      <p>Please log in to the Internship Portal, open the student's dossier, and evaluate their final report.</p>
+      <hr style="border: none; border-top: 1px solid #eee; margin-top: 30px;" />
+      <p style="font-size: 12px; color: #888; text-align: center;">This is an automated message, please do not reply.</p>
+    </div>
+  `;
+  return sendNotification(to, `Final Report Submitted: ${safeStudentName} (Attempt ${attemptNumber}) — Internship Portal`, htmlBody);
+}
+
+export async function sendManagerLogActionNotification(to: string, studentName: string, managerName: string, weekLabel: string, status: string, feedback?: string): Promise<boolean> {
+  const safeStudentName = escapeHtml(studentName);
+  const safeManagerName = escapeHtml(managerName);
+  const safeWeekLabel = escapeHtml(weekLabel);
+  const safeStatus = escapeHtml(status);
+  const safeFeedback = escapeHtml(feedback || '');
+  const htmlBody = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
+      <h2 style="color: ${status === 'Approved' ? '#2e7d32' : '#c62828'}; text-align: center;">Internship Progress Log ${safeStatus}</h2>
+      <p>Dear ${safeStudentName},</p>
+      <p>Your Reporting Manager, <strong>${safeManagerName}</strong>, has <strong>${safeStatus.toLowerCase()}</strong> your progress log for <strong>${safeWeekLabel}</strong>.</p>
+      ${feedback ? `<div style="background-color: #f9f9f9; padding: 15px; border-left: 4px solid #B21B1C; margin: 20px 0;"><strong>Feedback / Remarks:</strong><br/>${safeFeedback}</div>` : ''}
+      <p>Log in to the portal to view complete details.</p>
+      <hr style="border: none; border-top: 1px solid #eee; margin-top: 30px;" />
+      <p style="font-size: 12px; color: #888; text-align: center;">This is an automated message, please do not reply.</p>
+    </div>
+  `;
+  return sendNotification(to, `Internship Log ${safeStatus}: ${safeWeekLabel} — Internship Portal`, htmlBody);
+}
+
+export async function sendFacultyReportEvaluationNotification(to: string, studentName: string, facultyName: string, status: string, marks?: number | string, feedback?: string): Promise<boolean> {
+  const safeStudentName = escapeHtml(studentName);
+  const safeFacultyName = escapeHtml(facultyName);
+  const safeStatus = escapeHtml(status);
+  const safeMarks = escapeHtml(String(marks || ''));
+  const safeFeedback = escapeHtml(feedback || '');
+  const htmlBody = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
+      <h2 style="color: ${status === 'Approved' ? '#2e7d32' : '#c62828'}; text-align: center;">Final Report Evaluated: ${safeStatus}</h2>
+      <p>Dear ${safeStudentName},</p>
+      <p>Your assigned Faculty Advisor, <strong>Prof. ${safeFacultyName}</strong>, has evaluated your Final Internship Report and marked it as <strong>${safeStatus}</strong>.</p>
+      <div style="background-color: #f9f9f9; padding: 15px; border-radius: 4px; margin: 20px 0;">
+        ${marks ? `<p style="margin: 5px 0;"><strong>Marks Awarded:</strong> ${safeMarks} / 100</p>` : ''}
+        ${feedback ? `<p style="margin: 5px 0;"><strong>Feedback / Comments:</strong><br/>${safeFeedback}</p>` : ''}
+      </div>
+      <p>Please log in to the portal for complete details.</p>
+      <hr style="border: none; border-top: 1px solid #eee; margin-top: 30px;" />
+      <p style="font-size: 12px; color: #888; text-align: center;">This is an automated message, please do not reply.</p>
+    </div>
+  `;
+  return sendNotification(to, `Final Report Evaluated: ${safeStatus} — Internship Portal`, htmlBody);
+}
+
+export async function sendFacultySignOffNotification(to: string, studentName: string, facultyName: string): Promise<boolean> {
+  const safeStudentName = escapeHtml(studentName);
+  const safeFacultyName = escapeHtml(facultyName);
+  const htmlBody = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
+      <h2 style="color: #2e7d32; text-align: center;">Faculty Sign-Off Completed</h2>
+      <p>Dear ${safeStudentName},</p>
+      <p>Congratulations! Your assigned Faculty Advisor, <strong>Prof. ${safeFacultyName}</strong>, has completed the final sign-off for your internship portfolio.</p>
+      <p>Your internship requirements have been fully verified and logged as complete.</p>
+      <hr style="border: none; border-top: 1px solid #eee; margin-top: 30px;" />
+      <p style="font-size: 12px; color: #888; text-align: center;">This is an automated message, please do not reply.</p>
+    </div>
+  `;
+  return sendNotification(to, 'Internship Faculty Sign-Off Completed! — Internship Portal', htmlBody);
+}
+
+export async function sendStudentAllotmentNotification(to: string, facultyName: string, studentName: string, rollNo: string, companyName: string): Promise<boolean> {
+  const safeFacultyName = escapeHtml(facultyName);
+  const safeStudentName = escapeHtml(studentName);
+  const safeRollNo = escapeHtml(rollNo);
+  const safeCompany = escapeHtml(companyName);
+  const htmlBody = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
+      <h2 style="color: #B21B1C; text-align: center;">New Student Allotment</h2>
+      <p>Dear Prof. ${safeFacultyName},</p>
+      <p>A new student has been allotted to you for internship supervision:</p>
+      <div style="background-color: #f9f9f9; padding: 15px; border-radius: 4px; margin: 20px 0;">
+        <p style="margin: 5px 0;"><strong>Student Name:</strong> ${safeStudentName}</p>
+        <p style="margin: 5px 0;"><strong>Roll Number:</strong> ${safeRollNo}</p>
+        <p style="margin: 5px 0;"><strong>Company:</strong> ${safeCompany}</p>
+      </div>
+      <p>Please log in to the portal to view their registration dossier and track their progress.</p>
+      <hr style="border: none; border-top: 1px solid #eee; margin-top: 30px;" />
+      <p style="font-size: 12px; color: #888; text-align: center;">This is an automated message, please do not reply.</p>
+    </div>
+  `;
+  return sendNotification(to, `New Student Allotted: ${safeStudentName} — Internship Portal`, htmlBody);
+}
+
+export async function sendManagerMultipleStudentsNotification(to: string, managerName: string, studentsList: { name: string; rollNo: string; company: string }[]): Promise<boolean> {
+  const safeManagerName = escapeHtml(managerName);
+  const studentsRowsHtml = studentsList.map(s => `
+    <tr style="border-bottom: 1px solid #eee;">
+      <td style="padding: 10px; font-weight: bold;">${escapeHtml(s.name)}</td>
+      <td style="padding: 10px;">${escapeHtml(s.rollNo)}</td>
+      <td style="padding: 10px; font-style: italic;">${escapeHtml(s.company)}</td>
+    </tr>
+  `).join('');
+
+  const htmlBody = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
+      <h2 style="color: #B21B1C; text-align: center;">Internship Supervision Update</h2>
+      <p>Dear ${safeManagerName},</p>
+      <p>This is to notify you that you are currently registered as the Reporting Manager for multiple students in our portal:</p>
+      <table style="width: 100%; border-collapse: collapse; margin: 20px 0; text-align: left;">
+        <thead>
+          <tr style="background-color: #f2f2f2;">
+            <th style="padding: 10px;">Student Name</th>
+            <th style="padding: 10px;">Roll Number</th>
+            <th style="padding: 10px;">Company</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${studentsRowsHtml}
+        </tbody>
+      </table>
+      <p>You can manage and submit progress reviews for all these students under your single login account.</p>
+      <hr style="border: none; border-top: 1px solid #eee; margin-top: 30px;" />
+      <p style="font-size: 12px; color: #888; text-align: center;">This is an automated message, please do not reply.</p>
+    </div>
+  `;
+  return sendNotification(to, 'Multiple Students Assigned — Internship Portal', htmlBody);
+}

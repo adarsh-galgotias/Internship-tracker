@@ -224,6 +224,25 @@ router.post('/report', async (req: AuthenticatedRequest, res: Response) => {
       Submitted_At: timestamp
     }), 'managerSubmitPerformanceReview');
 
+    // Notify Student
+    try {
+      const studentEmail = student.email;
+      const studentName = student.name;
+      const weekLabel = `Report #${reportNumber} (${dateRange})`;
+      const { sendManagerLogActionNotification } = await import('../services/email.service');
+      
+      sendManagerLogActionNotification(
+        studentEmail,
+        studentName,
+        managerName,
+        weekLabel,
+        'Approved',
+        performanceReview
+      ).catch(err => console.error('Error sending manager log action email:', err));
+    } catch (e) {
+      console.error('Error triggering manager log action email:', e);
+    }
+
     // 5. Log audit trail
     logAudit({
       recordId: studentId,

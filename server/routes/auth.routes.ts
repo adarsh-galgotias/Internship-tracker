@@ -156,6 +156,47 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
         }
       }
     }
+    // Check if this manager is assigned to multiple students
+    if (data.managerEmail && data.sourceOfInternship !== 'Self Sourced') {
+      try {
+        const doc = await getDoc();
+        const managerSheet = doc.sheetsByTitle['Manager_Details'];
+        const managerRows = await managerSheet.getRows();
+        const existingStudentsForMgr = managerRows.filter(
+          r => r.get('Manager_Email')?.toLowerCase().trim() === data.managerEmail.toLowerCase().trim()
+        );
+
+        const studentsSheet = doc.sheetsByTitle['Students'];
+        const studentRows = await studentsSheet.getRows();
+
+        const activeMappings = existingStudentsForMgr.filter(mr => {
+          const stdId = mr.get('Student_ID');
+          const stdRow = studentRows.find(sr => sr.get('Student_ID') === stdId);
+          return stdRow && stdRow.get('Source_Of_Internship') !== 'Self Sourced';
+        });
+
+        if (activeMappings.length > 1) {
+          const mappedStudentsList = activeMappings.map(mr => {
+            const stdId = mr.get('Student_ID');
+            const stdRow = studentRows.find(sr => sr.get('Student_ID') === stdId);
+            return {
+              name: stdRow ? stdRow.get('Name') : 'Unknown Student',
+              rollNo: stdRow ? stdRow.get('Roll_No') : 'N/A',
+              company: stdRow ? stdRow.get('Company') : 'N/A'
+            };
+          });
+
+          const { sendManagerMultipleStudentsNotification } = await import('../services/email.service');
+          sendManagerMultipleStudentsNotification(
+            data.managerEmail.toLowerCase().trim(),
+            data.managerName || 'Reporting Manager',
+            mappedStudentsList
+          ).catch(err => console.error('Error sending multiple students notification to manager:', err));
+        }
+      } catch (e) {
+        console.error('Error checking/notifying multiple students for manager:', e);
+      }
+    }
 
     const baseUrl = getBaseUrl(req);
 
