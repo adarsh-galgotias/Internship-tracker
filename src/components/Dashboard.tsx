@@ -915,7 +915,7 @@ function StudentDashboard() {
       {/* Mandatory Manager Details Request Modal */}
       {(isManagerMandatory || showManagerUpdate) && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-md flex items-center justify-center z-50 p-4 print:hidden">
-          <div className="bg-white p-8 sm:p-10 max-w-md border border-gray-200 shadow-2xl rounded-xl w-full animate-in fade-in zoom-in duration-200">
+          <div className="bg-white p-8 sm:p-10 max-w-md max-h-[90vh] overflow-y-auto border border-gray-200 shadow-2xl rounded-xl w-full animate-in fade-in zoom-in duration-200">
             <h3 className="text-xl font-bold mb-2 text-gray-900 flex items-center gap-2">
               <svg className="w-6 h-6 text-[#B21B1C]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
@@ -1002,6 +1002,12 @@ function StudentDashboard() {
                 <span className="px-3 py-1 bg-red-50 text-red-700 rounded-full font-bold text-xs border border-red-200 uppercase">Faculty Sign-off: Pending</span>
               )}
             </div>
+            {student.assignedFacultyName && (
+              <div className="mt-3 text-xs">
+                <div className="font-bold text-gray-900">{student.assignedFacultyName}</div>
+                <div className="font-semibold text-gray-500">{student.assignedFacultyEmail}</div>
+              </div>
+            )}
           </div>
           <p className="text-xs text-gray-500 mt-4 font-semibold leading-relaxed">
             {student.finalSignOff === 'completed'
@@ -2198,7 +2204,7 @@ function FacultyDashboard() {
       {/* Verify Modal Form (Approve / Reject) */}
       {showVerifyModal && selectedStudent && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white max-w-lg w-full border border-gray-200 shadow-2xl rounded-2xl p-6 sm:p-8 animate-in fade-in zoom-in duration-150">
+          <div className="bg-white max-w-lg w-full max-h-[90vh] overflow-y-auto border border-gray-200 shadow-2xl rounded-2xl p-6 sm:p-8 animate-in fade-in zoom-in duration-150">
             <h3 className="text-lg font-black text-gray-900 uppercase mb-2">Verify Internship Registration</h3>
             <p className="text-xs font-bold text-gray-400 uppercase mb-6">Student: {selectedStudent.student.name} ({selectedStudent.student.rollNo})</p>
 
@@ -2286,7 +2292,7 @@ function FacultyDashboard() {
       {/* Faculty Final Evaluation Modal */}
       {showEvalModal && selectedStudent && evalRecordToEvaluate && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in zoom-in duration-150">
-          <div className="bg-white max-w-lg w-full border border-gray-200 shadow-2xl rounded-2xl p-6 sm:p-8">
+          <div className="bg-white max-w-lg w-full max-h-[90vh] overflow-y-auto border border-gray-200 shadow-2xl rounded-2xl p-6 sm:p-8">
             <h3 className="text-lg font-black text-gray-900 uppercase mb-2">Evaluate Final Report</h3>
             <p className="text-xs font-bold text-gray-400 uppercase mb-6">Student: {selectedStudent.student.name} ({selectedStudent.student.rollNo})</p>
 
@@ -4128,7 +4134,7 @@ function AdminDashboard() {
       {/* Allocation Modal */}
       {showAllocationModal && selectedStudentForAlloc && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in duration-200">
-          <div className="bg-white max-w-md w-full border border-gray-200 shadow-2xl rounded-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col">
+          <div className="bg-white max-w-md w-full max-h-[90vh] overflow-y-auto border border-gray-200 shadow-2xl rounded-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col">
             <div className="px-6 py-4 bg-gray-50 border-b border-gray-200 flex justify-between items-center">
               <h3 className="text-base font-black text-gray-900 uppercase">Allocate Faculty Reviewer</h3>
               <button 
@@ -4190,7 +4196,7 @@ function AdminDashboard() {
       {/* Add Faculty Modal */}
       {showAddFacultyModal && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in duration-200">
-          <div className="bg-white max-w-md w-full border border-gray-200 shadow-2xl rounded-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col">
+          <div className="bg-white max-w-md w-full max-h-[90vh] overflow-y-auto border border-gray-200 shadow-2xl rounded-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col">
             <div className="px-6 py-4 bg-gray-50 border-b border-gray-200 flex justify-between items-center">
               <h3 className="text-base font-black text-gray-900 uppercase">Onboard Academic Reviewer</h3>
               <button 
@@ -4259,7 +4265,7 @@ function AdminDashboard() {
       {/* Add Admin Modal */}
       {showAddAdminModal && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in duration-200">
-          <div className="bg-white max-w-md w-full border border-gray-200 shadow-2xl rounded-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col">
+          <div className="bg-white max-w-md w-full max-h-[90vh] overflow-y-auto border border-gray-200 shadow-2xl rounded-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col">
             <div className="px-6 py-4 bg-gray-50 border-b border-gray-200 flex justify-between items-center">
               <h3 className="text-base font-black text-gray-900 uppercase">Create Administrator Credentials</h3>
               <button 
