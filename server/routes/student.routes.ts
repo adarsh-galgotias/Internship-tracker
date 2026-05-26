@@ -152,17 +152,95 @@ router.put('/resubmit', async (req: AuthenticatedRequest, res: Response) => {
       offerLetterUrl: 'Offer_Letter_URL',
       startDate: 'Start_Date',
       endDate: 'End_Date',
-      frequency: 'Reporting_Frequency'
+      frequency: 'Reporting_Frequency',
+      selfDeclaration: 'Self_Declaration'
     };
 
     for (const key of updateKeys) {
-      const sheetField = fieldMapping[key] || key;
-      studentRow.set(sheetField, updatedFields[key]);
+      if (key === 'selfDeclaration') {
+        const val = updatedFields[key];
+        const isTrue = val === 'true' || val === true || val === 'TRUE';
+        studentRow.set('Self_Declaration', isTrue ? 'TRUE' : 'FALSE');
+      } else {
+        const sheetField = fieldMapping[key];
+        if (sheetField) {
+          studentRow.set(sheetField, updatedFields[key]);
+        }
+      }
     }
 
     studentRow.set('Registration_Status', 'Review_Pending');
     studentRow.set('Updated_At', getISTTimestamp());
     await writeQueue.enqueue(() => studentRow.save(), 'studentResubmitSave');
+
+    // Handle manager updates if any manager fields are updated
+    const managerKeys = ['managerName', 'managerDesignation', 'managerEmail', 'managerPhone'];
+    const hasManagerUpdates = updateKeys.some(k => managerKeys.includes(k));
+    if (hasManagerUpdates) {
+      const managerSheet = doc.sheetsByTitle['Manager_Details'];
+      const managerRows = await managerSheet.getRows();
+      let managerRow = managerRows.find(r => r.get('Student_ID') === studentId);
+
+      const mName = updatedFields['managerName'] !== undefined ? updatedFields['managerName'] : (managerRow ? managerRow.get('Manager_Name') : '');
+      const mDesg = updatedFields['managerDesignation'] !== undefined ? updatedFields['managerDesignation'] : (managerRow ? managerRow.get('Manager_Designation') : '');
+      const mEmail = updatedFields['managerEmail'] !== undefined ? updatedFields['managerEmail'] : (managerRow ? managerRow.get('Manager_Email') : '');
+      const mPhone = updatedFields['managerPhone'] !== undefined ? updatedFields['managerPhone'] : (managerRow ? managerRow.get('Manager_Phone') : '');
+
+      const emailClean = mEmail ? mEmail.toLowerCase().trim() : '';
+
+      if (managerRow) {
+        if (updatedFields['managerName'] !== undefined) managerRow.set('Manager_Name', mName);
+        if (updatedFields['managerDesignation'] !== undefined) managerRow.set('Manager_Designation', mDesg);
+        if (updatedFields['managerEmail'] !== undefined) managerRow.set('Manager_Email', emailClean);
+        if (updatedFields['managerPhone'] !== undefined) managerRow.set('Manager_Phone', mPhone);
+        managerRow.set('Details_Provided', 'true');
+        managerRow.set('Updated_By', 'Student');
+        managerRow.set('Updated_At', getISTTimestamp());
+        await writeQueue.enqueue(() => managerRow.save(), 'studentResubmitUpdateManagerSave');
+      } else {
+        await writeQueue.enqueue(() => managerSheet.addRow({
+          Student_ID: studentId,
+          Manager_Name: mName,
+          Manager_Designation: mDesg,
+          Manager_Email: emailClean,
+          Manager_Phone: mPhone,
+          Details_Provided: 'true',
+          Updated_By: 'Student',
+          Updated_At: getISTTimestamp()
+        }), 'studentResubmitAddManagerRow');
+      }
+
+      if (studentRow.get('Source_Of_Internship') === 'Campus Placement' && emailClean) {
+        const { findUserByEmail, createUserAccount, storePasswordResetToken } = await import('../services/sheets.service');
+        const { hashPassword, generateResetToken } = await import('../services/auth.service');
+        const { sendManagerSetupEmail, getBaseUrl } = await import('../services/email.service');
+
+        const existingMgr = await findUserByEmail(emailClean);
+        if (!existingMgr) {
+          const mUserId = 'MGR_' + Math.random().toString(36).substr(2, 9).toUpperCase();
+          const placeholderPassword = Math.random().toString(36).slice(-8);
+          const hashed = await hashPassword(placeholderPassword);
+          await createUserAccount({
+            User_ID: mUserId,
+            Email: emailClean,
+            Password_Hash: hashed,
+            Role: 'manager',
+            Display_Name: mName || 'Reporting Manager',
+            Created_At: getISTTimestamp(),
+            Is_Approved: 'TRUE'
+          });
+
+          const token = generateResetToken();
+          const expires = new Date(Date.now() + 24 * 60 * 60 * 1000);
+          await storePasswordResetToken(mUserId, token, expires.toISOString());
+
+          const baseUrl = getBaseUrl(req);
+          const resetLink = `${baseUrl}/reset-password?token=${token}`;
+          sendManagerSetupEmail(emailClean, mName || 'Reporting Manager', studentRow.get('Name'), resetLink)
+            .catch(err => console.error('Failed to send manager setup email:', err));
+        }
+      }
+    }
 
     // 4. Update Verification_Status record to Review_Pending
     const verSheet = doc.sheetsByTitle['Verification_Status'];

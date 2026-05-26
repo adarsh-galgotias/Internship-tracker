@@ -185,6 +185,24 @@ router.post('/verify', async (req: AuthenticatedRequest, res: Response) => {
     await writeQueue.enqueue(() => studentRow.save(), 'facultyUpdateStudentStatus');
     clearUsersCache();
 
+    // Trigger email notification to student
+    try {
+      const studentEmail = studentRow.get('Email');
+      const studentName = studentRow.get('Name');
+      if (studentEmail) {
+        const { sendStudentProfileStatusNotification } = await import('../services/email.service');
+        sendStudentProfileStatusNotification(
+          studentEmail,
+          studentName,
+          status,
+          finalComments,
+          finalRejectedFields
+        ).catch(err => console.error('Error sending profile status email to student:', err));
+      }
+    } catch (e) {
+      console.error('Failed to trigger profile status email notification:', e);
+    }
+
     // 3. Log audit trail
     logAudit({
       recordId: studentId,
@@ -386,14 +404,21 @@ router.post('/evaluate-final-report', async (req: AuthenticatedRequest, res: Res
       const studentName = studentRow.get('Name');
       const facultyName = req.user?.name || 'Faculty Advisor';
       const { sendFacultyReportEvaluationNotification, sendFacultySignOffNotification } = await import('../services/email.service');
+      const { getFormSettings } = await import('../services/sheets.service');
       
+      const settings = await getFormSettings();
+      const isPublished = settings['Publish_Final_Results'] === 'Yes';
+      
+      const emailMarks = (status === 'Approved' && !isPublished) ? undefined : marks;
+      const emailFeedback = (status === 'Approved' && !isPublished) ? undefined : feedback;
+
       sendFacultyReportEvaluationNotification(
         studentEmail,
         studentName,
         facultyName,
         status,
-        marks,
-        feedback
+        emailMarks,
+        emailFeedback
       ).catch(err => console.error('Error sending report evaluation email:', err));
 
       if (status === 'Approved') {

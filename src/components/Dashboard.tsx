@@ -220,7 +220,7 @@ function MyActivityLog() {
             <div className="py-12 text-center text-gray-400 text-sm font-semibold italic">No activity recorded yet.</div>
           ) : (
             <>
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto max-h-[380px] overflow-y-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-gray-50 border-b border-gray-200 font-bold text-gray-400 uppercase tracking-wider">
@@ -490,6 +490,13 @@ function StudentDashboard() {
 
   const handleResubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (verification?.rejectedFields?.includes('selfDeclaration')) {
+      const isAccepted = resubmittingFields.selfDeclaration === 'true' || resubmittingFields.selfDeclaration === true;
+      if (!isAccepted) {
+        alert("You must accept the self-declaration to proceed.");
+        return;
+      }
+    }
     setIsResubmitting(true);
     try {
       const res = await authFetch('/api/student/resubmit', {
@@ -650,10 +657,12 @@ function StudentDashboard() {
       pdf.setFont("Helvetica", "normal");
       pdf.text(`${student.program || "N/A"} (${student.admissionYear || "N/A"})`, leftCol + 30, y);
 
-      pdf.setFont("Helvetica", "bold");
-      pdf.text("Frequency:", rightCol, y);
-      pdf.setFont("Helvetica", "normal");
-      pdf.text(student.reportingFrequency || "N/A", rightCol + 32, y);
+      if (student.sourceOfInternship !== 'Self Sourced') {
+        pdf.setFont("Helvetica", "bold");
+        pdf.text("Frequency:", rightCol, y);
+        pdf.setFont("Helvetica", "normal");
+        pdf.text(student.reportingFrequency || "N/A", rightCol + 32, y);
+      }
       y += 6;
 
       // Row 5: Faculty Sign-off Status
@@ -673,135 +682,173 @@ function StudentDashboard() {
       pdf.setTextColor(60, 60, 60);
       y += 10;
 
-      // Manager Info
-      pdf.setFont("Helvetica", "bold");
-      pdf.setFontSize(11);
-      pdf.setTextColor(100, 100, 100);
-      pdf.text("REPORTING MANAGER DETAILS", 14, y);
-      y += 6;
+      if (student.sourceOfInternship !== 'Self Sourced') {
+        // Manager Info
+        pdf.setFont("Helvetica", "bold");
+        pdf.setFontSize(11);
+        pdf.setTextColor(100, 100, 100);
+        pdf.text("REPORTING MANAGER DETAILS", 14, y);
+        y += 6;
 
-      pdf.setFont("Helvetica", "normal");
-      pdf.setFontSize(10);
-      pdf.setTextColor(60, 60, 60);
+        pdf.setFont("Helvetica", "normal");
+        pdf.setFontSize(10);
+        pdf.setTextColor(60, 60, 60);
 
-      if (!manager || !manager.detailsProvided) {
-        pdf.text("Manager Details: Deferred (Pending Assignment)", 14, y);
-        y += 8;
+        if (!manager || !manager.detailsProvided) {
+          pdf.text("Manager Details: Deferred (Pending Assignment)", 14, y);
+          y += 8;
+        } else {
+          pdf.setFont("Helvetica", "bold");
+          pdf.text("Manager Name:", leftCol, y);
+          pdf.setFont("Helvetica", "normal");
+          pdf.text(manager?.managerName || "N/A", leftCol + 30, y);
+
+          pdf.setFont("Helvetica", "bold");
+          pdf.text("Manager Email:", rightCol, y);
+          pdf.setFont("Helvetica", "normal");
+          pdf.text(manager?.managerEmail || "N/A", rightCol + 32, y);
+          y += 6;
+
+          pdf.setFont("Helvetica", "bold");
+          pdf.text("Designation:", leftCol, y);
+          pdf.setFont("Helvetica", "normal");
+          pdf.text(manager?.managerDesignation || "N/A", leftCol + 30, y);
+
+          pdf.setFont("Helvetica", "bold");
+          pdf.text("Contact:", rightCol, y);
+          pdf.setFont("Helvetica", "normal");
+          pdf.text(manager?.managerPhone || "N/A", rightCol + 32, y);
+          y += 10;
+        }
+
+        pdf.setLineWidth(0.4);
+        pdf.setDrawColor(200, 200, 200);
+        pdf.line(14, y, 196, y);
+        y += 10;
       } else {
+        // Self-Declaration Section
+        checkPageBreak(35);
         pdf.setFont("Helvetica", "bold");
-        pdf.text("Manager Name:", leftCol, y);
-        pdf.setFont("Helvetica", "normal");
-        pdf.text(manager?.managerName || "N/A", leftCol + 30, y);
-
-        pdf.setFont("Helvetica", "bold");
-        pdf.text("Manager Email:", rightCol, y);
-        pdf.setFont("Helvetica", "normal");
-        pdf.text(manager?.managerEmail || "N/A", rightCol + 32, y);
+        pdf.setFontSize(11);
+        pdf.setTextColor(100, 100, 100);
+        pdf.text("STUDENT SELF-DECLARATION", 14, y);
         y += 6;
 
         pdf.setFont("Helvetica", "bold");
-        pdf.text("Designation:", leftCol, y);
-        pdf.setFont("Helvetica", "normal");
-        pdf.text(manager?.managerDesignation || "N/A", leftCol + 30, y);
-
+        pdf.setFontSize(10);
+        pdf.setTextColor(60, 60, 60);
+        pdf.text("Self-Declaration Status:", leftCol, y);
         pdf.setFont("Helvetica", "bold");
-        pdf.text("Contact:", rightCol, y);
-        pdf.setFont("Helvetica", "normal");
-        pdf.text(manager?.managerPhone || "N/A", rightCol + 32, y);
+        pdf.setTextColor(16, 124, 65); // Green color #107C41
+        pdf.text("Accepted / Verified", leftCol + 45, y);
+        y += 8;
+
+        pdf.setFont("Helvetica", "italic");
+        pdf.setFontSize(10);
+        pdf.setTextColor(80, 80, 80);
+        const declarationText = "I declare that the details provided are accurate and the internship has been self-sourced by me without the university's placement cell assistance. I take full responsibility for its authenticity.";
+        const textLines = pdf.splitTextToSize(declarationText, 182);
+        textLines.forEach((line: string) => {
+          checkPageBreak(5);
+          pdf.text(line, 14, y);
+          y += 5;
+        });
+        y += 6;
+
+        pdf.setLineWidth(0.4);
+        pdf.setDrawColor(200, 200, 200);
+        pdf.line(14, y, 196, y);
         y += 10;
       }
 
-      pdf.setLineWidth(0.4);
-      pdf.setDrawColor(200, 200, 200);
-      pdf.line(14, y, 196, y);
-      y += 10;
-
       // Periodic logs
-      pdf.setFont("Helvetica", "bold");
-      pdf.setFontSize(12);
-      pdf.setTextColor(100, 100, 100);
-      pdf.text(`WEEKLY/BI-WEEKLY REPORTS LOGS (${reports.taskLogs.length} SUBMITTED)`, 14, y);
-      y += 8;
+      if (student.sourceOfInternship !== 'Self Sourced') {
+        pdf.setFont("Helvetica", "bold");
+        pdf.setFontSize(12);
+        pdf.setTextColor(100, 100, 100);
+        pdf.text(`WEEKLY/BI-WEEKLY REPORTS LOGS (${reports.taskLogs.length} SUBMITTED)`, 14, y);
+        y += 8;
 
-      if (reports.taskLogs.length === 0) {
-        pdf.setFont("Helvetica", "italic");
-        pdf.setFontSize(10);
-        pdf.setTextColor(120, 120, 120);
-        pdf.text("No internship reports have been submitted by your manager yet.", 14, y);
-      } else {
-        const slots = generateReportSlots();
-        slots.forEach((slot) => {
-          if (!slot.task) return;
-          checkPageBreak(35);
-
-          // Report header
-          pdf.setFont("Helvetica", "bold");
-          pdf.setFontSize(11);
-          pdf.setTextColor(178, 27, 28);
-          pdf.text(`Report #${slot.number} (${slot.dateRange})`, 14, y);
-          y += 6;
-
+        if (reports.taskLogs.length === 0) {
+          pdf.setFont("Helvetica", "italic");
           pdf.setFontSize(10);
-          pdf.setTextColor(50, 50, 50);
+          pdf.setTextColor(120, 120, 120);
+          pdf.text("No internship reports have been submitted by your manager yet.", 14, y);
+        } else {
+          const slots = generateReportSlots();
+          slots.forEach((slot) => {
+            if (!slot.task) return;
+            checkPageBreak(35);
 
-          // Tasks completed
-          pdf.setFont("Helvetica", "bold");
-          pdf.text("Core Tasks Completed:", 14, y);
-          y += 5;
+            // Report header
+            pdf.setFont("Helvetica", "bold");
+            pdf.setFontSize(11);
+            pdf.setTextColor(178, 27, 28);
+            pdf.text(`Report #${slot.number} (${slot.dateRange})`, 14, y);
+            y += 6;
 
-          pdf.setFont("Helvetica", "normal");
-          const taskLines = pdf.splitTextToSize(slot.task.taskDetails || "No tasks logged.", 182);
-          taskLines.forEach((line: string) => {
-            checkPageBreak(5);
-            pdf.text(line, 14, y);
+            pdf.setFontSize(10);
+            pdf.setTextColor(50, 50, 50);
+
+            // Tasks completed
+            pdf.setFont("Helvetica", "bold");
+            pdf.text("Core Tasks Completed:", 14, y);
             y += 5;
-          });
-          y += 2;
 
-          // Review Details
-          checkPageBreak(15);
-          pdf.setFont("Helvetica", "bold");
-          pdf.text("Manager's Performance Review & Feedback:", 14, y);
-          y += 5;
-
-          pdf.setFont("Helvetica", "normal");
-          const reviewLines = pdf.splitTextToSize(slot.review?.reviewDetails || "No feedback logged.", 182);
-          reviewLines.forEach((line: string) => {
-            checkPageBreak(5);
-            pdf.text(line, 14, y);
-            y += 5;
-          });
-
-          // Final evaluations if any
-          if (slot.review && (slot.review.q1OverallPerformance || slot.review.q2LikelyToHire)) {
+            pdf.setFont("Helvetica", "normal");
+            const taskLines = pdf.splitTextToSize(slot.task.taskDetails || "No tasks logged.", 182);
+            taskLines.forEach((line: string) => {
+              checkPageBreak(5);
+              pdf.text(line, 14, y);
+              y += 5;
+            });
             y += 2;
+
+            // Review Details
             checkPageBreak(15);
             pdf.setFont("Helvetica", "bold");
-            pdf.text(`Overall performance: ${slot.review.q1OverallPerformance}/5   |   Hiring likelihood: ${slot.review.q2LikelyToHire}/5`, 14, y);
+            pdf.text("Manager's Performance Review & Feedback:", 14, y);
             y += 5;
-            if (slot.review.q3AreasOfImprovement) {
-              pdf.text("Areas of improvement:", 14, y);
-              y += 5;
-              pdf.setFont("Helvetica", "normal");
-              const improveLines = pdf.splitTextToSize(slot.review.q3AreasOfImprovement, 182);
-              improveLines.forEach((line: string) => {
-                checkPageBreak(5);
-                pdf.text(line, 14, y);
-                y += 5;
-              });
-            }
-          }
 
-          y += 4;
-          if (y < maxPageHeight - 15) {
-            pdf.setLineWidth(0.15);
-            pdf.setDrawColor(225, 225, 225);
-            pdf.line(14, y, 196, y);
-            y += 8;
-          } else {
+            pdf.setFont("Helvetica", "normal");
+            const reviewLines = pdf.splitTextToSize(slot.review?.reviewDetails || "No feedback logged.", 182);
+            reviewLines.forEach((line: string) => {
+              checkPageBreak(5);
+              pdf.text(line, 14, y);
+              y += 5;
+            });
+
+            // Final evaluations if any
+            if (slot.review && (slot.review.q1OverallPerformance || slot.review.q2LikelyToHire)) {
+              y += 2;
+              checkPageBreak(15);
+              pdf.setFont("Helvetica", "bold");
+              pdf.text(`Overall performance: ${slot.review.q1OverallPerformance}/5   |   Hiring likelihood: ${slot.review.q2LikelyToHire}/5`, 14, y);
+              y += 5;
+              if (slot.review.q3AreasOfImprovement) {
+                pdf.text("Areas of improvement:", 14, y);
+                y += 5;
+                pdf.setFont("Helvetica", "normal");
+                const improveLines = pdf.splitTextToSize(slot.review.q3AreasOfImprovement, 182);
+                improveLines.forEach((line: string) => {
+                  checkPageBreak(5);
+                  pdf.text(line, 14, y);
+                  y += 5;
+                });
+              }
+            }
+
             y += 4;
-          }
-        });
+            if (y < maxPageHeight - 15) {
+              pdf.setLineWidth(0.15);
+              pdf.setDrawColor(225, 225, 225);
+              pdf.line(14, y, 196, y);
+              y += 8;
+            } else {
+              y += 4;
+            }
+          });
+        }
       }
 
       pdf.save(`Internship_Report_${student.name}.pdf`);
@@ -818,17 +865,21 @@ function StudentDashboard() {
   const completedReports = reports.taskLogs.length;
   let progressPercent = 0;
   if (student.sourceOfInternship === 'Self Sourced') {
-    const start = parseSafeDate(student.startDate).getTime();
-    const end = parseSafeDate(student.endDate).getTime();
-    const now = Date.now();
-    if (isNaN(start) || isNaN(end) || start >= end) {
-      progressPercent = 0;
-    } else if (now >= end) {
+    if (reports.finalEvaluations && reports.finalEvaluations.length > 0) {
       progressPercent = 100;
-    } else if (now <= start) {
-      progressPercent = 0;
     } else {
-      progressPercent = Math.round(((now - start) / (end - start)) * 100);
+      const start = parseSafeDate(student.startDate).getTime();
+      const end = parseSafeDate(student.endDate).getTime();
+      const now = Date.now();
+      if (isNaN(start) || isNaN(end) || start >= end) {
+        progressPercent = 0;
+      } else if (now >= end) {
+        progressPercent = 100;
+      } else if (now <= start) {
+        progressPercent = 0;
+      } else {
+        progressPercent = Math.round(((now - start) / (end - start)) * 100);
+      }
     }
   } else {
     progressPercent = totalReports > 0 ? Math.round((completedReports / totalReports) * 100) : 0;
@@ -1086,6 +1137,22 @@ function StudentDashboard() {
                       ]}
                       required
                     />
+                  </div>
+                );
+              }
+              if (field === 'selfDeclaration') {
+                return (
+                  <div key={field} className="col-span-1 sm:col-span-2 flex items-start gap-3 bg-red-50/50 p-4 border border-red-100 rounded-md">
+                    <input
+                      type="checkbox"
+                      id="selfDeclaration"
+                      className="mt-1 w-5 h-5 accent-[#B21B1C] rounded-sm cursor-pointer"
+                      checked={resubmittingFields[field] === 'true' || resubmittingFields[field] === true}
+                      onChange={e => setResubmittingFields({ ...resubmittingFields, [field]: e.target.checked ? 'true' : 'false' })}
+                    />
+                    <label htmlFor="selfDeclaration" className="text-sm font-semibold text-gray-800 cursor-pointer select-none leading-relaxed">
+                      I declare that the details provided are accurate and the internship has been self-sourced by me without the university's placement cell assistance. I take full responsibility for its authenticity.
+                    </label>
                   </div>
                 );
               }
@@ -1663,6 +1730,11 @@ function FacultyDashboard() {
         </div>
       </div>
 
+      {/* Activity Log Moved Up */}
+      <div className="mb-8">
+        <MyActivityLog />
+      </div>
+
       {/* Filter and Search controls */}
       <div className="flex flex-col sm:flex-row justify-between items-center bg-gray-50 border border-gray-200 p-4 rounded-xl mb-6 gap-4">
         <div>
@@ -1719,7 +1791,27 @@ function FacultyDashboard() {
                   const slots = generateReportSlotsForStudent(s);
                   const totalReports = slots.length;
                   const completedReports = s.reports?.taskLogs?.length || 0;
-                  const progressPercent = totalReports > 0 ? Math.round((completedReports / totalReports) * 100) : 0;
+                  let progressPercent = 0;
+                  if (s.student.sourceOfInternship === 'Self Sourced') {
+                    if (s.reports?.finalEvaluations && s.reports.finalEvaluations.length > 0) {
+                      progressPercent = 100;
+                    } else {
+                      const start = parseSafeDate(s.student.startDate).getTime();
+                      const end = parseSafeDate(s.student.endDate).getTime();
+                      const now = Date.now();
+                      if (isNaN(start) || isNaN(end) || start >= end) {
+                        progressPercent = 0;
+                      } else if (now >= end) {
+                        progressPercent = 100;
+                      } else if (now <= start) {
+                        progressPercent = 0;
+                      } else {
+                        progressPercent = Math.round(((now - start) / (end - start)) * 100);
+                      }
+                    }
+                  } else {
+                    progressPercent = totalReports > 0 ? Math.round((completedReports / totalReports) * 100) : 0;
+                  }
                   return (
                     <tr key={s.student.studentId} className="hover:bg-gray-50/50 transition-colors">
                       <td className="py-4 px-6 font-bold text-gray-900">{s.student.rollNo}</td>
@@ -1753,16 +1845,16 @@ function FacultyDashboard() {
                         <Button variant="secondary" className="px-3 py-1.5 text-xs font-bold" onClick={() => setSelectedStudent(s)}>
                           View Details
                         </Button>
-                        {s.student.registrationStatus === 'Approved' && progressPercent === 100 && s.student.finalSignOff !== 'completed' && (
+                        {s.student.registrationStatus === 'Approved' && s.student.finalSignOff !== 'completed' && (
                           s.reports?.finalEvaluations && s.reports.finalEvaluations.length > 0 ? (
                             <Button className="px-3 py-1.5 text-xs font-bold bg-green-600 hover:bg-green-700 text-white animate-pulse" onClick={() => handleOpenSignOff(s)}>
                               Sign Off
                             </Button>
-                          ) : (
+                          ) : progressPercent === 100 ? (
                             <Button disabled className="px-3 py-1.5 text-xs font-bold bg-gray-200 text-gray-400 cursor-not-allowed" onClick={() => {}}>
                               Internship report submission pending
                             </Button>
-                          )
+                          ) : null
                         )}
                         <Button className="px-3 py-1.5 text-xs font-bold" onClick={() => handleOpenVerify(s)}>
                           Verify
@@ -2095,12 +2187,15 @@ function FacultyDashboard() {
                       { label: 'Offer Letter link', key: 'offerLetterUrl' },
                       { label: 'Start Date', key: 'startDate' },
                       { label: 'End Date', key: 'endDate' },
-                      { label: 'Frequency', key: 'frequency' },
-                      ...(selectedStudent?.student.sourceOfInternship === 'Campus Placement' ? [
-                        { label: 'Manager Name', key: 'managerName' },
-                        { label: 'Manager Designation', key: 'managerDesignation' },
-                        { label: 'Manager Email', key: 'managerEmail' },
-                        { label: 'Manager Phone', key: 'managerPhone' }
+                      ...(selectedStudent?.student.sourceOfInternship !== 'Self Sourced' ? [
+                        { label: 'Frequency', key: 'frequency' }
+                      ] : []),
+                      { label: 'Manager Name', key: 'managerName' },
+                      { label: 'Manager Designation', key: 'managerDesignation' },
+                      { label: 'Manager Email', key: 'managerEmail' },
+                      { label: 'Manager Phone', key: 'managerPhone' },
+                      ...(selectedStudent?.student.sourceOfInternship === 'Self Sourced' ? [
+                        { label: 'Self Declaration', key: 'selfDeclaration' }
                       ] : [])
                     ].map((item) => (
                       <label key={item.key} className="flex items-center gap-2 p-2 bg-gray-50 border border-gray-200 rounded cursor-pointer select-none">
@@ -2204,8 +2299,6 @@ function FacultyDashboard() {
           </div>
         </div>
       )}
-
-      <MyActivityLog />
     </div>
   );
 }

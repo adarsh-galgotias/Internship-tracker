@@ -144,7 +144,11 @@ router.put('/settings', async (req: AuthenticatedRequest, res: Response) => {
     }
 
     const adminName = req.user?.name || 'Administrator';
-    const SETTING_KEYS_WHITELIST = ['Form_Open', 'Deadline_Date', 'Deadline_Time', 'Accept_After_Deadline'];
+    const SETTING_KEYS_WHITELIST = ['Form_Open', 'Deadline_Date', 'Deadline_Time', 'Accept_After_Deadline', 'Publish_Final_Results'];
+    
+    const currentSettings = await getFormSettings();
+    const oldPublishVal = currentSettings['Publish_Final_Results'];
+
     for (const [key, value] of Object.entries(settings)) {
       if (!SETTING_KEYS_WHITELIST.includes(key)) {
         return res.status(400).json({ success: false, message: `Invalid setting key: ${key}` });
@@ -160,6 +164,40 @@ router.put('/settings', async (req: AuthenticatedRequest, res: Response) => {
         fieldChanged: key,
         newValue: String(value)
       });
+
+      if (key === 'Publish_Final_Results' && String(value) === 'Yes' && oldPublishVal !== 'Yes') {
+        // Send email notifications to all students with evaluated reports
+        try {
+          const doc = await getDoc();
+          const studentsSheet = doc.sheetsByTitle['Students'];
+          const studentRows = await studentsSheet.getRows();
+          
+          const evalSheet = doc.sheetsByTitle['Final_Evaluations'];
+          const evalRows = await evalSheet.getRows();
+          
+          const evaluatedStudentIds = new Set(
+            evalRows
+              .filter(r => r.get('Status') === 'Approved')
+              .map(r => r.get('Student_ID'))
+          );
+
+          const { sendStudentResultsPublishedNotification } = await import('../services/email.service');
+          
+          for (const sRow of studentRows) {
+            const studentId = sRow.get('Student_ID');
+            if (evaluatedStudentIds.has(studentId)) {
+              const studentEmail = sRow.get('Email');
+              const studentName = sRow.get('Name');
+              if (studentEmail) {
+                sendStudentResultsPublishedNotification(studentEmail, studentName)
+                  .catch(err => console.error(`Error sending results publish email to ${studentEmail}:`, err));
+              }
+            }
+          }
+        } catch (mailErr) {
+          console.error('Error triggering results published emails:', mailErr);
+        }
+      }
     }
 
     res.json({

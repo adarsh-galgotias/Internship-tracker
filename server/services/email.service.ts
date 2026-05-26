@@ -398,3 +398,70 @@ export async function sendManagerMultipleStudentsNotification(to: string, manage
   `;
   return sendNotification(to, 'Multiple Students Assigned — Internship Portal', htmlBody);
 }
+
+export async function sendStudentProfileStatusNotification(
+  to: string,
+  studentName: string,
+  status: string,
+  comments?: string,
+  rejectedFields?: string[]
+): Promise<boolean> {
+  const safeName = escapeHtml(studentName || 'Student');
+  const safeStatus = escapeHtml(status || 'N/A');
+  const isApproved = status === 'Approved';
+  const statusColor = isApproved ? '#107C41' : '#B21B1C';
+
+  let detailsHtml = '';
+  if (!isApproved) {
+    const fieldsText = rejectedFields && rejectedFields.length > 0
+      ? `<p><strong>Flagged Fields Requiring Action:</strong></p>
+         <ul>
+           ${rejectedFields.map(f => `<li>${escapeHtml(f)}</li>`).join('')}
+         </ul>`
+      : '';
+    const commentsText = comments
+      ? `<p><strong>Feedback from Faculty Reviewer:</strong></p>
+         <blockquote style="border-left: 4px solid #B21B1C; margin: 10px 0; padding-left: 10px; color: #555;">${escapeHtml(comments)}</blockquote>`
+      : '';
+    detailsHtml = `
+      <p>Please log in to your dashboard to correct the flagged details and resubmit your profile for verification.</p>
+      ${fieldsText}
+      ${commentsText}
+    `;
+  } else {
+    detailsHtml = `<p>Your profile registration has been successfully verified. You can now access all internship reporting features on your dashboard.</p>`;
+  }
+
+  const htmlBody = `
+    <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eee; border-radius: 10px;">
+      <h2 style="color: ${statusColor}; border-bottom: 2px solid ${statusColor}; pb-10;">Registration Profile ${safeStatus}</h2>
+      <p>Dear ${safeName},</p>
+      <p>Your internship registration profile status has been updated to: <strong style="color: ${statusColor}; font-size: 1.1em;">${safeStatus}</strong>.</p>
+      ${detailsHtml}
+      <hr style="border: none; border-top: 1px solid #eee; margin-top: 30px;" />
+      <p style="font-size: 12px; color: #888; text-align: center;">This is an automated message, please do not reply.</p>
+    </div>
+  `;
+
+  return sendNotification(to, `Registration Profile ${safeStatus} — Internship Portal`, htmlBody);
+}
+
+export async function sendStudentResultsPublishedNotification(
+  to: string,
+  studentName: string
+): Promise<boolean> {
+  const safeName = escapeHtml(studentName || 'Student');
+
+  const htmlBody = `
+    <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eee; border-radius: 10px;">
+      <h2 style="color: #107C41; border-bottom: 2px solid #107C41; pb-10;">Final Internship Results Published</h2>
+      <p>Dear ${safeName},</p>
+      <p>This is to inform you that your final internship evaluation marks and feedback have been published on the portal.</p>
+      <p>Please log in to your student dashboard to view your final evaluation summary.</p>
+      <hr style="border: none; border-top: 1px solid #eee; margin-top: 30px;" />
+      <p style="font-size: 12px; color: #888; text-align: center;">This is an automated message, please do not reply.</p>
+    </div>
+  `;
+
+  return sendNotification(to, 'Final Internship Results Published — Internship Portal', htmlBody);
+}
