@@ -127,6 +127,9 @@ const SCHEMAS: Record<string, string[]> = {
   ],
   Email_Queue: [
     'Queue_ID', 'To', 'Subject', 'Body', 'Status', 'Error_Message', 'Created_At', 'Processed_At'
+  ],
+  Final_Evaluations: [
+    'Evaluation_ID', 'Student_ID', 'Faculty_ID', 'File_URL', 'Attempt_Number', 'Status', 'Marks', 'Feedback', 'Submitted_At', 'Reviewed_At'
   ]
 };
 
@@ -163,7 +166,8 @@ export async function initializeSheets(): Promise<void> {
         { Setting_Key: 'Form_Open', Setting_Value: 'Yes', Last_Updated_By: 'System', Last_Updated_At: getISTTimestamp() },
         { Setting_Key: 'Deadline_Date', Setting_Value: '2026-12-31', Last_Updated_By: 'System', Last_Updated_At: getISTTimestamp() },
         { Setting_Key: 'Deadline_Time', Setting_Value: '23:59', Last_Updated_By: 'System', Last_Updated_At: getISTTimestamp() },
-        { Setting_Key: 'Accept_After_Deadline', Setting_Value: 'No', Last_Updated_By: 'System', Last_Updated_At: getISTTimestamp() }
+        { Setting_Key: 'Accept_After_Deadline', Setting_Value: 'No', Last_Updated_By: 'System', Last_Updated_At: getISTTimestamp() },
+        { Setting_Key: 'Publish_Final_Results', Setting_Value: 'No', Last_Updated_By: 'System', Last_Updated_At: getISTTimestamp() }
       ];
       await writeQueue.enqueue(() => settingsSheet.addRows(defaultSettings), 'seedFormSettings');
     }
@@ -345,7 +349,9 @@ function rowToStudent(row: any) {
     submittedAfterDeadline: row.get('Submitted_After_Deadline') === 'TRUE' || row.get('Submitted_After_Deadline') === 'true' || row.get('Submitted_After_Deadline') === 'Yes',
     createdAt: row.get('Created_At'),
     updatedAt: row.get('Updated_At'),
-    finalSignOff: (row.get('Final_Sign_Off') === 'completed' || row.get('Final_Sign_Off') === 'Completed' || row.get('Final_Sign_Off') === 'Approved') ? 'completed' : 'pending'
+    finalSignOff: (row.get('Final_Sign_Off') === 'completed' || row.get('Final_Sign_Off') === 'Completed' || row.get('Final_Sign_Off') === 'Approved') ? 'completed' : 'pending',
+    sourceOfInternship: row.get('Source_Of_Internship'),
+    selfDeclaration: row.get('Self_Declaration') === 'TRUE' || row.get('Self_Declaration') === 'true'
   };
 }
 
@@ -374,7 +380,9 @@ export async function createStudent(data: any): Promise<void> {
     Submitted_After_Deadline: data.submittedAfterDeadline ? 'Yes' : 'No',
     Created_At: getISTTimestamp(),
     Updated_At: getISTTimestamp(),
-    Final_Sign_Off: data.finalSignOff || 'pending'
+    Final_Sign_Off: data.finalSignOff || 'pending',
+    Source_Of_Internship: data.sourceOfInternship || '',
+    Self_Declaration: data.selfDeclaration ? 'TRUE' : 'FALSE'
   };
 
   await writeQueue.enqueue(() => sheet.addRow(newRow), 'createStudent');
@@ -401,6 +409,8 @@ export async function registerStudentAtomic(data: {
   registrationStatus?: string;
   submittedAfterDeadline: boolean;
   finalSignOff?: string;
+  sourceOfInternship: string;
+  selfDeclaration: boolean;
   
   managerName?: string;
   managerDesignation?: string;
@@ -463,7 +473,9 @@ export async function registerStudentAtomic(data: {
       Submitted_After_Deadline: data.submittedAfterDeadline ? 'Yes' : 'No',
       Created_At: getISTTimestamp(),
       Updated_At: getISTTimestamp(),
-      Final_Sign_Off: data.finalSignOff || 'pending'
+      Final_Sign_Off: data.finalSignOff || 'pending',
+      Source_Of_Internship: data.sourceOfInternship,
+      Self_Declaration: data.selfDeclaration ? 'TRUE' : 'FALSE'
     });
 
     // 2. Insert Manager Details Row
@@ -792,7 +804,7 @@ export async function verifyPasswordResetToken(token: string): Promise<string | 
 
 // ─── TASK LOG & PERFORMANCE REVIEW ──────────────────────────────────────────────
 
-export async function getStudentReports(studentId: string): Promise<{ taskLogs: any[]; reviews: any[] }> {
+export async function getStudentReports(studentId: string): Promise<{ taskLogs: any[]; reviews: any[]; finalEvaluations: any[] }> {
   const doc = await getDoc();
   
   const tasksSheet = doc.sheetsByTitle['Core_Task_Log'];
@@ -829,7 +841,24 @@ export async function getStudentReports(studentId: string): Promise<{ taskLogs: 
       submittedAt: r.get('Submitted_At')
     }));
 
-  return { taskLogs, reviews };
+  const finalEvalsSheet = doc.sheetsByTitle['Final_Evaluations'];
+  const finalEvalsRows = await finalEvalsSheet.getRows();
+  const finalEvaluations = finalEvalsRows
+    .filter(r => r.get('Student_ID') === studentId)
+    .map(r => ({
+      evaluationId: r.get('Evaluation_ID'),
+      studentId: r.get('Student_ID'),
+      facultyId: r.get('Faculty_ID'),
+      fileUrl: r.get('File_URL'),
+      attemptNumber: parseInt(r.get('Attempt_Number')),
+      status: r.get('Status'),
+      marks: r.get('Marks'),
+      feedback: r.get('Feedback'),
+      submittedAt: r.get('Submitted_At'),
+      reviewedAt: r.get('Reviewed_At')
+    }));
+
+  return { taskLogs, reviews, finalEvaluations };
 }
 
 // ─── ADMIN PAGINATED LISTS ─────────────────────────────────────────────────────

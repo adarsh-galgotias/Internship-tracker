@@ -99,6 +99,23 @@ router.get('/students', async (req: AuthenticatedRequest, res: Response) => {
           submittedAt: pr.get('Submitted_At')
         }));
 
+      const finalEvalsSheet = doc.sheetsByTitle['Final_Evaluations'];
+      const finalEvalsRows = await finalEvalsSheet.getRows();
+      const finalEvaluations = finalEvalsRows
+        .filter(fe => fe.get('Student_ID') === student.id)
+        .map(fe => ({
+          evaluationId: fe.get('Evaluation_ID'),
+          studentId: fe.get('Student_ID'),
+          facultyId: fe.get('Faculty_ID'),
+          fileUrl: fe.get('File_URL'),
+          attemptNumber: parseInt(fe.get('Attempt_Number')),
+          status: fe.get('Status'),
+          marks: fe.get('Marks'),
+          feedback: fe.get('Feedback'),
+          submittedAt: fe.get('Submitted_At'),
+          reviewedAt: fe.get('Reviewed_At')
+        }));
+
       dataList.push({
         student,
         manager,
@@ -106,7 +123,8 @@ router.get('/students', async (req: AuthenticatedRequest, res: Response) => {
         verification,
         reports: {
           taskLogs,
-          reviews
+          reviews,
+          finalEvaluations
         }
       });
     }
@@ -282,14 +300,18 @@ router.post('/edit-student-field', async (req: AuthenticatedRequest, res: Respon
   }
 });
 
-// POST final sign off for student
-router.post('/sign-off', async (req: AuthenticatedRequest, res: Response) => {
+// POST evaluate final report
+router.post('/evaluate-final-report', async (req: AuthenticatedRequest, res: Response) => {
   try {
     const facultyId = req.user?.userId;
-    const { studentId, comments } = req.body;
+    const { evaluationId, studentId, status, marks, feedback } = req.body;
 
-    if (!studentId) {
-      return res.status(400).json({ success: false, message: 'Student ID is required.' });
+    if (!evaluationId || !studentId || !status) {
+      return res.status(400).json({ success: false, message: 'Evaluation ID, Student ID, and Status are required.' });
+    }
+
+    if (!['Approved', 'Rejected'].includes(status)) {
+      return res.status(400).json({ success: false, message: 'Status must be Approved or Rejected.' });
     }
 
     const doc = await getDoc();
@@ -302,13 +324,31 @@ router.post('/sign-off', async (req: AuthenticatedRequest, res: Response) => {
     }
 
     if (studentRow.get('Assigned_Faculty_ID') !== facultyId) {
-      return res.status(403).json({ success: false, message: 'You are not authorised to sign off on this student.' });
+      return res.status(403).json({ success: false, message: 'You are not authorised to evaluate this student.' });
     }
 
-    // Update student's final sign-off status to completed
-    studentRow.set('Final_Sign_Off', 'completed');
-    studentRow.set('Updated_At', getISTTimestamp());
-    await writeQueue.enqueue(() => studentRow.save(), 'facultyFinalSignOff');
+    const evalsSheet = doc.sheetsByTitle['Final_Evaluations'];
+    const evalsRows = await evalsSheet.getRows();
+    const evalRow = evalsRows.find(r => r.get('Evaluation_ID') === evaluationId);
+
+    if (!evalRow) {
+      return res.status(404).json({ success: false, message: 'Evaluation record not found.' });
+    }
+
+    // Update evaluation record
+    evalRow.set('Status', status);
+    evalRow.set('Marks', marks || '');
+    evalRow.set('Feedback', feedback || '');
+    evalRow.set('Reviewed_At', getISTTimestamp());
+    await writeQueue.enqueue(() => evalRow.save(), 'facultyEvaluateFinalReport');
+
+    // If approved, update student's final sign-off status
+    if (status === 'Approved') {
+      studentRow.set('Final_Sign_Off', 'completed');
+      studentRow.set('Updated_At', getISTTimestamp());
+      await writeQueue.enqueue(() => studentRow.save(), 'facultyFinalSignOffCompleted');
+    }
+
     clearUsersCache();
 
     // Log audit trail
@@ -317,18 +357,18 @@ router.post('/sign-off', async (req: AuthenticatedRequest, res: Response) => {
       userRole: 'faculty',
       userName: req.user?.name || 'Faculty',
       userEmail: req.user?.email || 'N/A',
-      actionType: 'FACULTY_FINAL_SIGNOFF',
-      reasonComment: comments || 'Internship successfully signed off by faculty reviewer.'
+      actionType: 'FACULTY_EVALUATED_REPORT',
+      reasonComment: `Final report ${status.toLowerCase()} with marks: ${marks}. Feedback: ${feedback}`
     });
 
     res.json({
       success: true,
-      message: 'Student internship successfully signed off.'
+      message: `Final report ${status.toLowerCase()} successfully.`
     });
 
   } catch (error: any) {
-    console.error('Error during student final sign-off:', error);
-    res.status(500).json({ success: false, message: 'Failed to record final sign-off.' });
+    console.error('Error during final report evaluation:', error);
+    res.status(500).json({ success: false, message: 'Failed to evaluate final report.' });
   }
 });
 

@@ -11,7 +11,9 @@ import {
   getStudentReports,
   updateStudentField,
   getDoc,
-  getISTTimestamp
+  getISTTimestamp,
+  clearUsersCache,
+  getFormSettings
 } from '../services/sheets.service';
 import { logAudit } from '../services/audit.service';
 
@@ -67,6 +69,17 @@ router.get('/reports', async (req: AuthenticatedRequest, res: Response) => {
     }
 
     const reports = await getStudentReports(studentId);
+    const settings = await getFormSettings();
+    const publishResults = settings['Publish_Final_Results'] === 'Yes';
+
+    if (!publishResults && reports.finalEvaluations) {
+      reports.finalEvaluations = reports.finalEvaluations.map((evalRecord: any) => ({
+        ...evalRecord,
+        marks: null,
+        feedback: null
+      }));
+    }
+
     res.json({
       success: true,
       data: reports
@@ -161,7 +174,10 @@ router.put('/resubmit', async (req: AuthenticatedRequest, res: Response) => {
       await writeQueue.enqueue(() => verRow.save(), 'studentResubmitVerificationStatusSave');
     }
 
-    // 5. Log audit
+    // 5. Clear cache to fix staleness on dashboard
+    clearUsersCache();
+
+    // 6. Log audit
     logAudit({
       recordId: studentId,
       userRole: 'student',
@@ -311,7 +327,10 @@ router.post('/manager', async (req: AuthenticatedRequest, res: Response) => {
       await sendManagerSetupEmail(emailClean, managerName, studentName, managerToken, baseUrl);
     }
 
-    // 4. Log audit
+    // 4. Clear cache to fix staleness on dashboard
+    clearUsersCache();
+
+    // 5. Log audit
     logAudit({
       recordId: studentId,
       userRole: 'student',
@@ -336,5 +355,64 @@ router.post('/manager', async (req: AuthenticatedRequest, res: Response) => {
   }
 });
 
-export default router;
+// ─── FINAL REPORT ──────────────────────────────────────────────────────────────
 
+router.post('/final-report', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const studentId = req.user?.userId;
+    const { fileUrl } = req.body;
+    
+    if (!studentId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+    if (!fileUrl) return res.status(400).json({ success: false, message: 'File URL is required.' });
+
+    const doc = await getDoc();
+    const studentsSheet = doc.sheetsByTitle['Students'];
+    const studentRows = await studentsSheet.getRows();
+    const studentRow = studentRows.find(r => r.get('Student_ID') === studentId);
+    if (!studentRow) return res.status(404).json({ success: false, message: 'Student not found.' });
+
+    const facultyId = studentRow.get('Assigned_Faculty_ID');
+    if (!facultyId) return res.status(400).json({ success: false, message: 'Faculty not assigned yet.' });
+
+    const evalsSheet = doc.sheetsByTitle['Final_Evaluations'];
+    const evalsRows = await evalsSheet.getRows();
+    const studentEvals = evalsRows.filter(r => r.get('Student_ID') === studentId);
+    const attemptNumber = studentEvals.length + 1;
+
+    if (attemptNumber > 3) {
+      return res.status(400).json({ success: false, message: 'Maximum of 3 attempts reached.' });
+    }
+
+    const { randomUUID } = await import('crypto');
+    const evaluationId = randomUUID();
+    
+    await writeQueue.enqueue(() => evalsSheet.addRow({
+      Evaluation_ID: evaluationId,
+      Student_ID: studentId,
+      Faculty_ID: facultyId,
+      File_URL: fileUrl,
+      Attempt_Number: attemptNumber,
+      Status: 'Pending',
+      Marks: '',
+      Feedback: '',
+      Submitted_At: getISTTimestamp(),
+      Reviewed_At: ''
+    }), 'studentSubmitFinalReport');
+
+    logAudit({
+      recordId: studentId,
+      userRole: 'student',
+      userName: studentRow.get('Name'),
+      userEmail: studentRow.get('Email'),
+      actionType: 'FINAL_REPORT_SUBMITTED',
+      reasonComment: `Submitted final report attempt ${attemptNumber}`
+    });
+
+    res.json({ success: true, message: 'Final report submitted successfully.' });
+  } catch (error: any) {
+    console.error('Error submitting final report:', error);
+    res.status(500).json({ success: false, message: 'Server error.', error: error?.message });
+  }
+});
+
+export default router;

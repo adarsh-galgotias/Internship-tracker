@@ -114,29 +114,32 @@ export function validateRegistrationData(data: any): ValidationResult {
   if (!isNonEmpty(data?.startDate)) errors.push('Start date is required.');
   if (!isNonEmpty(data?.endDate)) errors.push('End date is required.');
 
-  // --- manager fields (conditional) ---
-  if (!data?.managerProvidedDetailsLater) {
-    if (!isNonEmpty(data?.managerName)) errors.push('Manager name is required (or mark "provide later").');
-    if (!isNonEmpty(data?.managerEmail)) {
-      errors.push('Manager email is required (or mark "provide later").');
-    } else if (!isValidEmail(data.managerEmail)) {
-      errors.push('Manager email is not valid.');
+  // --- conditional fields based on sourceOfInternship ---
+  if (data?.sourceOfInternship === 'Self Sourced') {
+    if (!data?.selfDeclaration) errors.push('Self-declaration is required for Self Sourced internships.');
+    
+    // --- HR fields ---
+    if (!isNonEmpty(data?.hrName)) errors.push('HR name is required.');
+    if (!isNonEmpty(data?.hrEmail)) {
+      errors.push('HR email is required.');
+    } else if (!isValidEmail(data.hrEmail)) {
+      errors.push('HR email is not valid.');
     }
-  }
-
-  // --- HR fields ---
-  if (!isNonEmpty(data?.hrName)) errors.push('HR name is required.');
-
-  if (!isNonEmpty(data?.hrEmail)) {
-    errors.push('HR email is required.');
-  } else if (!isValidEmail(data.hrEmail)) {
-    errors.push('HR email is not valid.');
-  }
-
-  if (!isNonEmpty(data?.hrPhone)) {
-    errors.push('HR phone is required.');
-  } else if (!isValidMobile(data.hrPhone)) {
-    errors.push('HR phone is not a valid number.');
+    if (!isNonEmpty(data?.hrPhone)) {
+      errors.push('HR phone is required.');
+    } else if (!isValidMobile(data.hrPhone)) {
+      errors.push('HR phone is not a valid number.');
+    }
+  } else {
+    // Campus Placement flow
+    if (!data?.managerProvidedDetailsLater) {
+      if (!isNonEmpty(data?.managerName)) errors.push('Manager name is required (or mark "provide later").');
+      if (!isNonEmpty(data?.managerEmail)) {
+        errors.push('Manager email is required (or mark "provide later").');
+      } else if (!isValidEmail(data.managerEmail)) {
+        errors.push('Manager email is not valid.');
+      }
+    }
   }
 
   if (!isNonEmpty(data?.frequency)) errors.push('Reporting frequency is required.');

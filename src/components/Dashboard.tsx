@@ -163,6 +163,117 @@ interface AuditLog {
   userAgent?: string;
   timestamp: string;
 }
+// ──────────────────────────────────────────────────────────────────────────────
+// REUSABLE: My Activity Log Component (for Student, Faculty, Manager dashboards)
+// ──────────────────────────────────────────────────────────────────────────────
+function MyActivityLog() {
+  const [logs, setLogs] = useState<AuditLog[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
+
+  const fetchLogs = async (p: number) => {
+    setIsLoading(true);
+    try {
+      const res = await authFetch(`/api/activity/my-logs?page=${p}&limit=15`);
+      const result = await res.json();
+      if (result.success) {
+        setLogs(result.data);
+        setTotalPages(result.totalPages);
+        setTotal(result.total);
+        setPage(p);
+      }
+    } catch (err) {
+      console.error('Failed to fetch activity logs:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isExpanded) {
+      fetchLogs(1);
+    }
+  }, [isExpanded]);
+
+  return (
+    <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm mt-8">
+      <button
+        onClick={() => setIsExpanded(!isExpanded)}
+        className="w-full px-6 py-4 border-b border-gray-200 bg-gray-50 flex justify-between items-center text-left hover:bg-gray-100 transition-colors"
+      >
+        <div className="flex items-center gap-3">
+          <svg className="w-5 h-5 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>
+          <h2 className="text-sm font-bold text-gray-900 uppercase">My Activity Log</h2>
+          {total > 0 && <span className="text-[10px] font-bold text-gray-400 bg-gray-200 px-2 py-0.5 rounded-full">{total} entries</span>}
+        </div>
+        <svg className={`w-5 h-5 text-gray-400 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" /></svg>
+      </button>
+
+      {isExpanded && (
+        <div className="p-0">
+          {isLoading ? (
+            <div className="py-12 text-center text-gray-400 text-sm font-semibold">Loading activity logs...</div>
+          ) : logs.length === 0 ? (
+            <div className="py-12 text-center text-gray-400 text-sm font-semibold italic">No activity recorded yet.</div>
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-gray-50 border-b border-gray-200 font-bold text-gray-400 uppercase tracking-wider">
+                      <th className="py-3 px-5">Timestamp</th>
+                      <th className="py-3 px-5">Action / Event</th>
+                      <th className="py-3 px-5">Changes / Context</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 text-gray-700 leading-relaxed">
+                    {logs.map((log) => (
+                      <tr key={log.logId} className="hover:bg-gray-50/50">
+                        <td className="py-3 px-5 font-semibold whitespace-nowrap text-gray-500">{log.timestamp}</td>
+                        <td className="py-3 px-5 font-bold text-gray-900">{log.actionType}</td>
+                        <td className="py-3 px-5 font-semibold">
+                          {log.reasonComment && log.reasonComment !== 'N/A' ? (
+                            <div className="text-gray-600">{log.reasonComment}</div>
+                          ) : (
+                            <div>
+                              {log.fieldChanged && log.fieldChanged !== 'N/A' && <div>Field: <strong className="text-gray-800">{log.fieldChanged}</strong></div>}
+                              {log.previousValue && log.previousValue !== 'N/A' && <div>Prev: <span className="line-through text-gray-400">{log.previousValue}</span></div>}
+                              {log.newValue && log.newValue !== 'N/A' && <div>New: <span className="text-green-700">{log.newValue}</span></div>}
+                              {(!log.fieldChanged || log.fieldChanged === 'N/A') && (!log.reasonComment || log.reasonComment === 'N/A') && <span className="text-gray-300">—</span>}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {totalPages > 1 && (
+                <div className="px-6 py-3 bg-gray-50 border-t border-gray-200 flex justify-between items-center text-xs font-bold shrink-0">
+                  <button
+                    disabled={page === 1}
+                    onClick={() => fetchLogs(page - 1)}
+                    className="px-3 py-1.5 bg-white border border-gray-300 rounded text-gray-600 disabled:opacity-50"
+                  >Previous</button>
+                  <span className="text-gray-500">Page {page} of {totalPages}</span>
+                  <button
+                    disabled={page === totalPages}
+                    onClick={() => fetchLogs(page + 1)}
+                    className="px-3 py-1.5 bg-white border border-gray-300 rounded text-gray-600 disabled:opacity-50"
+                  >Next</button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -212,6 +323,39 @@ function StudentDashboard() {
   const [resubmittingFields, setResubmittingFields] = useState<Record<string, string>>({});
   const [availableSpecialisations, setAvailableSpecialisations] = useState<string[]>([]);
   const [isExportingPDF, setIsExportingPDF] = useState(false);
+
+  // Final Report State
+  const [finalReportUrl, setFinalReportUrl] = useState('');
+  const [isSubmittingFinalReport, setIsSubmittingFinalReport] = useState(false);
+  const [finalReportError, setFinalReportError] = useState<string | null>(null);
+
+  const handleFinalReportSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!finalReportUrl.trim()) {
+      setFinalReportError('Please provide a valid URL for your final report.');
+      return;
+    }
+    
+    setIsSubmittingFinalReport(true);
+    setFinalReportError(null);
+    try {
+      const res = await authFetch('/api/student/final-report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fileUrl: finalReportUrl })
+      });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.message || 'Submission failed');
+      
+      // Refresh profile to see attempts
+      await fetchStudentProfile();
+      setFinalReportUrl('');
+    } catch (err: any) {
+      setFinalReportError(err.message);
+    } finally {
+      setIsSubmittingFinalReport(false);
+    }
+  };
 
   const fetchStudentProfile = async () => {
     try {
@@ -948,71 +1092,145 @@ function StudentDashboard() {
         </div>
       )}
 
-      {/* Progress & Log Cycles */}
-      <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
-        <div className="px-6 py-4 border-b border-gray-200 bg-gray-50 flex justify-between items-center">
-          <h2 className="text-sm font-bold text-gray-900 uppercase">Internship Progress Logs ({student.reportingFrequency})</h2>
-          <span className="text-xs font-bold text-gray-500">{completedReports} of {totalReports} Evaluated</span>
-        </div>
-
-        <div className="flex flex-col p-6 sm:p-8 space-y-6">
-          {generateReportSlots().map((slot, idx) => (
-            <div key={idx} className={`border-l-4 pl-4 py-2 ${slot.task ? 'border-green-600 bg-green-50/10' : 'border-gray-200'}`}>
-              <div className="flex flex-col md:flex-row md:items-start justify-between mb-2 gap-4">
-                <div>
-                  <div className="flex items-center gap-3">
-                    <h3 className="text-sm font-black text-gray-900">{student.reportingFrequency} Report 0{slot.number}</h3>
-                    {slot.task ? (
-                      <span className="text-[10px] px-2 py-0.5 bg-green-50 text-green-700 border border-green-200 rounded font-bold uppercase">Locked</span>
-                    ) : (
-                      <span className="text-[10px] px-2 py-0.5 bg-gray-100 text-gray-500 rounded font-bold uppercase tracking-wide">Awaiting Manager Input</span>
-                    )}
-                  </div>
-                  <p className="text-xs font-bold text-gray-400 mt-1">{slot.dateRange}</p>
-                </div>
-              </div>
-
-              {slot.task ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-4">
-                  <div className="space-y-1">
-                    <h5 className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Core Task Log</h5>
-                    <p className="text-sm text-gray-700 whitespace-pre-wrap leading-relaxed">{slot.task.taskDetails}</p>
-                  </div>
-                  <div className="space-y-1">
-                    <h5 className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Performance Evaluation</h5>
-                    <p className="text-sm text-gray-700 whitespace-pre-wrap leading-relaxed">{slot.review?.reviewDetails}</p>
-                    {slot.review && (slot.review.q1OverallPerformance || slot.review.q2LikelyToHire) && (
-                      <div className="mt-4 pt-2 border-t border-gray-100 flex flex-wrap gap-4 text-xs font-semibold text-gray-600">
-                        <div>★ Performance Rating: {slot.review.q1OverallPerformance}/5</div>
-                        <div>★ Likelihood to Hire: {slot.review.q2LikelyToHire}/5</div>
-                      </div>
-                    )}
-                    {slot.review?.q3AreasOfImprovement && (
-                      <div className="mt-2 text-xs text-gray-500 font-semibold">
-                        Improvement areas: {slot.review.q3AreasOfImprovement}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div className="mt-2 p-3 bg-gray-50/50 rounded-lg border border-dashed border-gray-200">
-                  <p className="text-xs text-gray-400 italic">This reporting cycle is pending review by your manager.</p>
-                </div>
-              )}
+      {student.sourceOfInternship !== 'Self Sourced' && (
+        <>
+          {/* Progress & Log Cycles */}
+          <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
+            <div className="px-6 py-4 border-b border-gray-200 bg-gray-50 flex justify-between items-center">
+              <h2 className="text-sm font-bold text-gray-900 uppercase">Internship Progress Logs ({student.reportingFrequency})</h2>
+              <span className="text-xs font-bold text-gray-500">{completedReports} of {totalReports} Evaluated</span>
             </div>
-          ))}
+
+            <div className="flex flex-col p-6 sm:p-8 space-y-6">
+              {generateReportSlots().map((slot, idx) => (
+                <div key={idx} className={`border-l-4 pl-4 py-2 ${slot.task ? 'border-green-600 bg-green-50/10' : 'border-gray-200'}`}>
+                  <div className="flex flex-col md:flex-row md:items-start justify-between mb-2 gap-4">
+                    <div>
+                      <div className="flex items-center gap-3">
+                        <h3 className="text-sm font-black text-gray-900">{student.reportingFrequency} Report 0{slot.number}</h3>
+                        {slot.task ? (
+                          <span className="text-[10px] px-2 py-0.5 bg-green-50 text-green-700 border border-green-200 rounded font-bold uppercase">Locked</span>
+                        ) : (
+                          <span className="text-[10px] px-2 py-0.5 bg-gray-100 text-gray-500 rounded font-bold uppercase tracking-wide">Awaiting Manager Input</span>
+                        )}
+                      </div>
+                      <p className="text-xs font-bold text-gray-400 mt-1">{slot.dateRange}</p>
+                    </div>
+                  </div>
+
+                  {slot.task ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-4">
+                      <div className="space-y-1">
+                        <h5 className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Core Task Log</h5>
+                        <p className="text-sm text-gray-700 whitespace-pre-wrap leading-relaxed">{slot.task.taskDetails}</p>
+                      </div>
+                      <div className="space-y-1">
+                        <h5 className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Performance Evaluation</h5>
+                        <p className="text-sm text-gray-700 whitespace-pre-wrap leading-relaxed">{slot.review?.reviewDetails}</p>
+                        {slot.review && (slot.review.q1OverallPerformance || slot.review.q2LikelyToHire) && (
+                          <div className="mt-4 pt-2 border-t border-gray-100 flex flex-wrap gap-4 text-xs font-semibold text-gray-600">
+                            <div>★ Performance Rating: {slot.review.q1OverallPerformance}/5</div>
+                            <div>★ Likelihood to Hire: {slot.review.q2LikelyToHire}/5</div>
+                          </div>
+                        )}
+                        {slot.review?.q3AreasOfImprovement && (
+                          <div className="mt-2 text-xs text-gray-500 font-semibold">
+                            Improvement areas: {slot.review.q3AreasOfImprovement}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-2 p-3 bg-gray-50/50 rounded-lg border border-dashed border-gray-200">
+                      <p className="text-xs text-gray-400 italic">This reporting cycle is pending review by your manager.</p>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-8 print:hidden">
+            <div className="flex justify-between text-xs font-bold text-gray-500 mb-2">
+              <span>Overall Progression</span>
+              <span>{progressPercent}% Complete</span>
+            </div>
+            <div className="h-2.5 w-full bg-gray-100 rounded-full overflow-hidden border border-gray-200">
+              <div className="h-full bg-green-600 transition-all duration-500" style={{ width: `${progressPercent}%` }}></div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Final Internship Report Section */}
+      <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm mt-8">
+        <div className="px-6 py-4 border-b border-gray-200 bg-gray-50 flex justify-between items-center">
+          <h2 className="text-sm font-bold text-gray-900 uppercase">Final Internship Report</h2>
+          <span className="text-xs font-bold text-gray-500">{reports.finalEvaluations?.length || 0} / 3 Attempts</span>
+        </div>
+        <div className="p-6 sm:p-8 space-y-6">
+          <p className="text-sm text-gray-600 leading-relaxed">Submit your comprehensive final internship report in PDF format for faculty evaluation. You are allowed up to 3 attempts.</p>
+          
+          {reports.finalEvaluations && reports.finalEvaluations.length > 0 && (
+            <div className="space-y-4">
+              <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">Previous Submissions</h3>
+              {reports.finalEvaluations.map((evalRecord: any, idx: number) => (
+                <div key={idx} className="p-4 bg-gray-50 border border-gray-200 rounded-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                  <div>
+                    <div className="font-semibold text-sm text-gray-900">Attempt {evalRecord.attemptNumber} <span className={`ml-2 text-[10px] px-2 py-0.5 rounded uppercase font-bold tracking-wider ${evalRecord.status === 'Approved' || evalRecord.status === 'completed' ? 'bg-green-100 text-green-800 border border-green-200' : evalRecord.status === 'Rejected' ? 'bg-red-100 text-red-800 border border-red-200' : 'bg-yellow-100 text-yellow-800 border border-yellow-200'}`}>{evalRecord.status}</span></div>
+                    <div className="text-xs text-gray-500 mt-1">Submitted on: {evalRecord.submittedAt}</div>
+                    {evalRecord.feedback && (
+                      <div className="mt-2 text-sm text-gray-700 bg-white p-3 rounded border border-gray-100 shadow-sm"><span className="font-bold block text-xs text-gray-500 mb-1 uppercase tracking-wider">Faculty Feedback</span> {evalRecord.feedback}</div>
+                    )}
+                    {evalRecord.marks && (
+                      <div className="mt-2 text-sm text-gray-700 bg-white inline-block px-3 py-1.5 rounded border border-gray-100 shadow-sm"><span className="font-bold text-gray-500 uppercase tracking-wider text-xs mr-2">Marks Awarded</span> <span className="font-black text-[#B21B1C]">{evalRecord.marks} / 100</span></div>
+                    )}
+                  </div>
+                  <a href={evalRecord.fileUrl} target="_blank" rel="noreferrer" className="text-sm font-semibold flex items-center gap-1 px-4 py-2 bg-white border border-gray-200 shadow-sm rounded-lg hover:bg-gray-50 transition-colors">
+                    View Report
+                    <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                  </a>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {(!reports.finalEvaluations || reports.finalEvaluations.length < 3) && (!reports.finalEvaluations?.some((e:any) => e.status === 'Approved' || e.status === 'completed')) && (
+             <form onSubmit={handleFinalReportSubmit} className="mt-6 space-y-4 pt-6 border-t border-gray-100">
+               <h3 className="text-xs font-bold text-gray-900 uppercase tracking-wider">Submit New Report</h3>
+               <Input 
+                 label="Final Report Drive/Shareable Link *" 
+                 type="url"
+                 placeholder="https://drive.google.com/file/d/..."
+                 value={finalReportUrl}
+                 onChange={(e) => setFinalReportUrl(e.target.value)}
+                 required
+               />
+               <p className="text-xs text-gray-500 leading-relaxed">
+                 <span className="font-semibold text-gray-700">💡 Important Tip:</span> Please upload your PDF report to your personal Google Drive, set link sharing settings so that "Anyone with the link can view", and paste that link above.
+               </p>
+               {finalReportError && <p className="text-xs font-semibold text-red-500">{finalReportError}</p>}
+               <Button type="submit" isLoading={isSubmittingFinalReport}>Submit Final Report</Button>
+             </form>
+          )}
+
+          {reports.finalEvaluations?.some((e:any) => e.status === 'Approved' || e.status === 'completed') && (
+            <div className="mt-4 p-4 bg-green-50 border border-green-200 text-green-800 rounded-lg text-sm font-semibold flex items-start gap-3">
+              <svg className="w-5 h-5 text-green-600 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+              <div>Your final internship report has been approved. No further submissions are required.</div>
+            </div>
+          )}
+          
+          {reports.finalEvaluations?.length >= 3 && !reports.finalEvaluations?.some((e:any) => e.status === 'Approved' || e.status === 'completed') && (
+            <div className="mt-4 p-4 bg-red-50 border border-red-200 text-red-800 rounded-lg text-sm font-semibold flex items-start gap-3">
+              <svg className="w-5 h-5 text-red-600 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
+              <div>You have reached the maximum number of attempts (3). Please contact your faculty advisor for next steps.</div>
+            </div>
+          )}
         </div>
       </div>
 
-      <div className="mt-8 print:hidden">
-        <div className="flex justify-between text-xs font-bold text-gray-500 mb-2">
-          <span>Overall Progression</span>
-          <span>{progressPercent}% Complete</span>
-        </div>
-        <div className="h-2.5 w-full bg-gray-100 rounded-full overflow-hidden border border-gray-200">
-          <div className="h-full bg-green-600 transition-all duration-500" style={{ width: `${progressPercent}%` }}></div>
-        </div>
-      </div>
+      <MyActivityLog />
     </div>
   );
 }
@@ -1036,10 +1254,13 @@ function FacultyDashboard() {
   const [rejectionComments, setRejectionComments] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
 
-  // Sign off inputs
-  const [showSignOffModal, setShowSignOffModal] = useState(false);
-  const [signOffComments, setSignOffComments] = useState('');
-  const [isSigningOff, setIsSigningOff] = useState(false);
+  // Final Evaluation inputs
+  const [showEvalModal, setShowEvalModal] = useState(false);
+  const [evalRecordToEvaluate, setEvalRecordToEvaluate] = useState<any>(null);
+  const [evalStatus, setEvalStatus] = useState<'Approved' | 'Rejected'>('Approved');
+  const [evalMarks, setEvalMarks] = useState('');
+  const [evalFeedback, setEvalFeedback] = useState('');
+  const [isEvaluating, setIsEvaluating] = useState(false);
   const [signOffFilter, setSignOffFilter] = useState<'All' | 'Pending' | 'Completed'>('All');
 
   const generateReportSlotsForStudent = (stdData: StudentJoinedData) => {
@@ -1088,38 +1309,45 @@ function FacultyDashboard() {
     return slots;
   };
 
-  const handleOpenSignOff = (student: StudentJoinedData) => {
+  const handleOpenEvalModal = (student: StudentJoinedData, evalRecord: any) => {
     setSelectedStudent(student);
-    setSignOffComments('');
-    setShowSignOffModal(true);
+    setEvalRecordToEvaluate(evalRecord);
+    setEvalStatus('Approved');
+    setEvalMarks('');
+    setEvalFeedback('');
+    setShowEvalModal(true);
   };
 
-  const handleSignOffSubmit = async () => {
-    if (!selectedStudent) return;
-    setIsSigningOff(true);
+  const handleEvalSubmit = async () => {
+    if (!selectedStudent || !evalRecordToEvaluate) return;
+    setIsEvaluating(true);
     try {
-      const res = await authFetch('/api/faculty/sign-off', {
+      const res = await authFetch('/api/faculty/evaluate-final-report', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           studentId: selectedStudent.student.studentId || selectedStudent.student.id,
-          comments: signOffComments
+          evaluationId: evalRecordToEvaluate.evaluationId,
+          status: evalStatus,
+          marks: evalMarks,
+          feedback: evalFeedback
         })
       });
       const result = await res.json();
       if (result.success) {
-        alert("Student internship has been successfully signed off!");
-        setShowSignOffModal(false);
+        alert("Final report evaluated successfully!");
+        setShowEvalModal(false);
         setSelectedStudent(null);
+        setEvalRecordToEvaluate(null);
         fetchAssignedStudents();
       } else {
-        alert(result.message || "Failed to submit sign-off.");
+        alert(result.message || "Failed to submit evaluation.");
       }
     } catch (err) {
       console.error(err);
-      alert("Error submitting sign-off.");
+      alert("Error submitting evaluation.");
     } finally {
-      setIsSigningOff(false);
+      setIsEvaluating(false);
     }
   };
 
@@ -1561,20 +1789,47 @@ function FacultyDashboard() {
                   </div>
                 )}
               </div>
+
+              {/* Final Internship Report Evaluation */}
+              <div className="space-y-4 pt-4 border-t border-gray-100">
+                <h4 className="text-xs uppercase font-bold text-[#B21B1C] tracking-wider border-b border-gray-100 pb-2">Final Internship Reports</h4>
+                {(!selectedStudent.reports?.finalEvaluations || selectedStudent.reports.finalEvaluations.length === 0) ? (
+                  <p className="text-xs text-gray-400 italic">No final report submitted by the student yet.</p>
+                ) : (
+                  <div className="space-y-4">
+                    {selectedStudent.reports.finalEvaluations.map((evalRecord: any, idx: number) => (
+                      <div key={idx} className="p-4 bg-gray-50 border border-gray-200 rounded-lg flex flex-col justify-between items-start gap-4">
+                        <div className="w-full flex justify-between items-start flex-col sm:flex-row gap-3">
+                          <div>
+                            <div className="font-semibold text-sm text-gray-900">Attempt {evalRecord.attemptNumber} <span className={`ml-2 text-[10px] px-2 py-0.5 rounded uppercase font-bold tracking-wider ${evalRecord.status === 'Approved' || evalRecord.status === 'completed' ? 'bg-green-100 text-green-800 border border-green-200' : evalRecord.status === 'Rejected' ? 'bg-red-100 text-red-800 border border-red-200' : 'bg-yellow-100 text-yellow-800 border border-yellow-200'}`}>{evalRecord.status}</span></div>
+                            <div className="text-xs text-gray-500 mt-1">Submitted on: {evalRecord.submittedAt}</div>
+                          </div>
+                          <a href={evalRecord.fileUrl} target="_blank" rel="noreferrer" className="text-sm font-semibold flex items-center gap-1 px-4 py-2 bg-white border border-gray-200 shadow-sm rounded-lg hover:bg-gray-50 transition-colors text-[#B21B1C]">
+                            View Report PDF
+                            <svg className="w-4 h-4 text-[#B21B1C]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                          </a>
+                        </div>
+                        {evalRecord.feedback && (
+                          <div className="text-sm text-gray-700 bg-white p-3 w-full rounded border border-gray-100 shadow-sm"><span className="font-bold block text-xs text-gray-500 mb-1 uppercase tracking-wider">Faculty Feedback</span> {evalRecord.feedback}</div>
+                        )}
+                        {evalRecord.marks && (
+                          <div className="text-sm text-gray-700 bg-white inline-block px-3 py-1.5 rounded border border-gray-100 shadow-sm"><span className="font-bold text-gray-500 uppercase tracking-wider text-xs mr-2">Marks Awarded</span> <span className="font-black text-[#B21B1C]">{evalRecord.marks} / 100</span></div>
+                        )}
+                        {evalRecord.status === 'Pending' && (
+                          <div className="mt-2 flex justify-end w-full">
+                            <Button className="px-4 py-2 text-xs font-bold bg-green-600 hover:bg-green-700 text-white animate-pulse" onClick={() => handleOpenEvalModal(selectedStudent, evalRecord)}>
+                              Evaluate Report
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
             
             <div className="px-6 py-4 border-t border-gray-100 flex justify-end gap-3 shrink-0">
-              {selectedStudent.student.registrationStatus === 'Approved' && (() => {
-                const slots = generateReportSlotsForStudent(selectedStudent);
-                const totalReports = slots.length;
-                const completedReports = selectedStudent.reports?.taskLogs?.length || 0;
-                const progressPercent = totalReports > 0 ? Math.round((completedReports / totalReports) * 100) : 0;
-                return progressPercent === 100 && selectedStudent.student.finalSignOff !== 'completed';
-              })() && (
-                <Button className="px-4 py-2 text-xs font-bold bg-green-600 hover:bg-green-700 text-white animate-pulse" onClick={() => handleOpenSignOff(selectedStudent)}>
-                  Sign Off Internship
-                </Button>
-              )}
               <Button variant="secondary" onClick={() => { setSelectedStudent(null); setEditingField(null); }}>
                 Close Dossier
               </Button>
@@ -1662,53 +1917,75 @@ function FacultyDashboard() {
         </div>
       )}
 
-      {/* Faculty Final Sign-Off Modal */}
-      {showSignOffModal && selectedStudent && (
+      {/* Faculty Final Evaluation Modal */}
+      {showEvalModal && selectedStudent && evalRecordToEvaluate && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in zoom-in duration-150">
           <div className="bg-white max-w-lg w-full border border-gray-200 shadow-2xl rounded-2xl p-6 sm:p-8">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="p-2 bg-green-50 rounded-lg text-green-700">
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-              </div>
-              <div>
-                <h3 className="text-lg font-black text-gray-900 uppercase">Faculty Internship Sign-Off</h3>
-                <p className="text-xs font-bold text-gray-400 uppercase">Student: {selectedStudent.student.name} ({selectedStudent.student.rollNo})</p>
-              </div>
-            </div>
-
-            <p className="text-sm font-semibold text-gray-600 mb-6 leading-relaxed">
-              You are providing the final academic sign-off and approval for this student's internship. This action indicates that the student has completed 100% of their logged cycles and meets all faculty requirements.
-            </p>
+            <h3 className="text-lg font-black text-gray-900 uppercase mb-2">Evaluate Final Report</h3>
+            <p className="text-xs font-bold text-gray-400 uppercase mb-6">Student: {selectedStudent.student.name} ({selectedStudent.student.rollNo})</p>
 
             <div className="space-y-4">
               <div>
-                <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block mb-2">Sign-Off Comments (Optional)</label>
+                <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block mb-2">Evaluation Status</label>
+                <div className="flex gap-4">
+                  <button 
+                    onClick={() => setEvalStatus('Approved')} 
+                    className={`flex-1 py-3 border font-bold text-sm rounded-lg transition-all ${evalStatus === 'Approved' ? 'bg-green-50 border-green-600 text-green-700' : 'bg-white border-gray-200 text-gray-600'}`}
+                  >
+                    ✓ Approve
+                  </button>
+                  <button 
+                    onClick={() => setEvalStatus('Rejected')} 
+                    className={`flex-1 py-3 border font-bold text-sm rounded-lg transition-all ${evalStatus === 'Rejected' ? 'bg-red-50 border-red-600 text-red-700' : 'bg-white border-gray-200 text-gray-600'}`}
+                  >
+                    ✗ Reject
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block mb-2">Marks Awarded (Out of 100)</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  className="w-full bg-white border border-gray-200 rounded-lg p-3 text-sm outline-none focus:border-[#B21B1C] focus:ring-1 focus:ring-[#B21B1C]"
+                  placeholder="e.g. 85"
+                  value={evalMarks}
+                  onChange={e => setEvalMarks(e.target.value)}
+                  required={evalStatus === 'Approved'}
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block mb-2">Faculty Feedback</label>
                 <textarea
-                  className="w-full bg-white border border-gray-200 rounded-xl p-3 text-sm h-28 outline-none focus:border-[#B21B1C] focus:ring-2 focus:ring-[#B21B1C]/10 resize-none font-medium text-gray-800"
-                  placeholder="Provide any final review notes or feedback for this student's internship portfolio..."
-                  value={signOffComments}
-                  onChange={e => setSignOffComments(e.target.value)}
+                  className="w-full bg-white border border-gray-200 rounded-lg p-3 text-sm h-24 outline-none focus:border-[#B21B1C] focus:ring-1 focus:ring-[#B21B1C] resize-none"
+                  placeholder="Provide feedback on the final report..."
+                  value={evalFeedback}
+                  onChange={e => setEvalFeedback(e.target.value)}
+                  required
                 />
               </div>
 
               <div className="flex gap-4 pt-4 border-t border-gray-100">
-                <Button variant="secondary" className="flex-1 text-xs font-bold py-2.5" onClick={() => setShowSignOffModal(false)}>
+                <Button variant="secondary" className="flex-1" onClick={() => setShowEvalModal(false)}>
                   Cancel
                 </Button>
                 <Button 
-                  className="flex-1 bg-green-600 hover:bg-green-700 text-white text-xs font-bold py-2.5" 
-                  onClick={handleSignOffSubmit} 
-                  isLoading={isSigningOff}
+                  className="flex-1" 
+                  onClick={handleEvalSubmit} 
+                  isLoading={isEvaluating}
                 >
-                  Confirm Sign-Off
+                  Submit Evaluation
                 </Button>
               </div>
             </div>
           </div>
         </div>
       )}
+
+      <MyActivityLog />
     </div>
   );
 }
@@ -2054,6 +2331,8 @@ function ManagerDashboard() {
           </div>
         </div>
       )}
+
+      <MyActivityLog />
     </div>
   );
 }
@@ -2880,6 +3159,18 @@ function AdminDashboard() {
               >
                 <option value="No">No (Strict Lockdown)</option>
                 <option value="Yes">Yes (Mark as Submitted After Deadline)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="font-bold text-gray-800 block mb-1">Publish Final Results?</label>
+              <select
+                className="w-full bg-white border border-gray-300 rounded-lg px-4 py-2.5 outline-none cursor-pointer"
+                value={settings.Publish_Final_Results || 'No'}
+                onChange={e => setSettings({ ...settings, Publish_Final_Results: e.target.value })}
+              >
+                <option value="No">No (Hidden from students)</option>
+                <option value="Yes">Yes (Visible to students)</option>
               </select>
             </div>
 

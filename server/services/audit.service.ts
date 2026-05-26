@@ -9,7 +9,7 @@ import { writeQueue } from '../utils/writeQueue';
  */
 const MAX_AUDIT_ROWS: number = process.env.MAX_AUDIT_ROWS
   ? parseInt(process.env.MAX_AUDIT_ROWS, 10)
-  : 10000;
+  : 100000;
 
 /**
  * Audit Log Batching Configuration

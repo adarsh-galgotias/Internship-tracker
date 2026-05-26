@@ -112,7 +112,7 @@ function Layout() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-100 flex flex-col font-sans selection:bg-red-100">
+    <div className="min-h-[100dvh] bg-gray-100 flex flex-col font-sans selection:bg-red-100">
       <header className="w-full shrink-0 sticky top-0 shadow-lg z-50 flex flex-col bg-[#202020]">
         {/* Navigation Bar */}
         <div className="py-2 px-4 sm:px-8 w-full">

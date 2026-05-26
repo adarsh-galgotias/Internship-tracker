@@ -37,6 +37,8 @@ import adminRoutes from './routes/admin.routes';
 import facultyRoutes from './routes/faculty.routes';
 import managerRoutes from './routes/manager.routes';
 import csvRoutes from './routes/csv.routes';
+import cronRoutes from './routes/cron.routes';
+import activityRoutes from './routes/activity.routes';
 
 async function startServer() {
   const app = express();
@@ -201,6 +203,8 @@ async function startServer() {
   app.use('/api/faculty', facultyRoutes);
   app.use('/api/manager', managerRoutes);
   app.use('/api/csv', csvRoutes);
+  app.use('/api/cron', cronRoutes);
+  app.use('/api/activity', activityRoutes);
 
   // Initialize sheets database schemas
   await initializeSheets();

@@ -102,6 +102,8 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
         reportingFrequency: data.frequency,
         registrationStatus: 'Review_Pending',
         submittedAfterDeadline: isLate,
+        sourceOfInternship: data.sourceOfInternship || 'Campus Placement',
+        selfDeclaration: Boolean(data.selfDeclaration),
         managerName: data.managerName,
         managerDesignation: data.managerDesignation,
         managerEmail: data.managerEmail,

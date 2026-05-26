@@ -28,9 +28,11 @@ export default function RegistrationForm() {
     hrName: '',
     hrEmail: '',
     hrPhone: '',
-    frequency: 'Weekly',
+    frequency: 'Bi-Weekly (Once in two weeks)',
     password: '',
-    confirmPassword: ''
+    confirmPassword: '',
+    sourceOfInternship: 'Campus Placement',
+    selfDeclaration: false
   });
 
   const [specialisations, setSpecialisations] = useState<{ value: string; label: string }[]>([]);
@@ -142,31 +144,44 @@ export default function RegistrationForm() {
     if (!formData.startDate) newErrors.startDate = 'Start date is required';
     if (!formData.endDate) newErrors.endDate = 'End date is required';
 
-    // HR validation
-    if (!formData.hrName?.trim()) newErrors.hrName = 'HR Name is required';
-    if (!formData.hrEmail?.trim()) {
-      newErrors.hrEmail = 'HR Email is required';
-    } else if (!isValidEmail(formData.hrEmail)) {
-      newErrors.hrEmail = 'Please enter a valid email address';
-    }
-
-    if (!formData.hrPhone?.trim()) {
-      newErrors.hrPhone = 'HR Phone is required';
-    } else if (!isValidMobile(formData.hrPhone)) {
-      newErrors.hrPhone = 'Please enter a valid 10-digit Indian number';
-    }
-
-    // Manager validation
-    if (!formData.managerProvidedDetailsLater) {
-      if (!formData.managerName?.trim()) newErrors.managerName = 'Manager Name is required';
-      if (!formData.managerDesignation?.trim()) newErrors.managerDesignation = 'Manager Designation is required';
-      if (!formData.managerEmail?.trim()) {
-        newErrors.managerEmail = 'Manager Email is required';
-      } else if (!isValidEmail(formData.managerEmail)) {
-        newErrors.managerEmail = 'Please enter a valid email address';
+    if (formData.sourceOfInternship === 'Self Sourced') {
+      if (!formData.selfDeclaration) {
+        newErrors.selfDeclaration = 'You must accept the self-declaration to proceed';
       }
-      if (!formData.managerPhone?.trim()) newErrors.managerPhone = 'Manager Contact is required';
-    } else if (formData.startDate) {
+      
+      // HR validation is mandatory for Self Sourced
+      if (!formData.hrName?.trim()) newErrors.hrName = 'HR Name is required for Self Sourced internships';
+      if (!formData.hrEmail?.trim()) {
+        newErrors.hrEmail = 'HR Email is required';
+      } else if (!isValidEmail(formData.hrEmail)) {
+        newErrors.hrEmail = 'Please enter a valid email address';
+      }
+  
+      if (!formData.hrPhone?.trim()) {
+        newErrors.hrPhone = 'HR Phone is required';
+      } else if (!isValidMobile(formData.hrPhone)) {
+        newErrors.hrPhone = 'Please enter a valid 10-digit Indian number';
+      }
+    } else {
+      // Campus Placement flow
+      // Manager validation
+      if (!formData.managerProvidedDetailsLater) {
+        if (!formData.managerName?.trim()) newErrors.managerName = 'Manager Name is required';
+        if (!formData.managerDesignation?.trim()) newErrors.managerDesignation = 'Manager Designation is required';
+        if (!formData.managerEmail?.trim()) {
+          newErrors.managerEmail = 'Manager Email is required';
+        } else if (!isValidEmail(formData.managerEmail)) {
+          newErrors.managerEmail = 'Please enter a valid email address';
+        }
+        if (!formData.managerPhone?.trim()) {
+          newErrors.managerPhone = 'Manager Phone is required';
+        } else if (!isValidMobile(formData.managerPhone)) {
+          newErrors.managerPhone = 'Please enter a valid 10-digit Indian mobile number';
+        }
+      }
+    }
+
+    if (formData.sourceOfInternship === 'Campus Placement' && formData.startDate && formData.managerProvidedDetailsLater) {
       const daysSinceStart = differenceInDays(new Date(), new Date(formData.startDate));
       if (daysSinceStart >= 4) {
         newErrors.managerProvidedDetailsLater = `It has been 4 or more days since your Date of Joining. Manager details are now mandatory.`;
@@ -383,7 +398,9 @@ export default function RegistrationForm() {
             <Input label="Student Email *" type="email" placeholder="student@university.edu" value={formData.email || ''} onChange={e => setFormData({ ...formData, email: e.target.value })} error={errors.email} />
             <Input label="Student Mobile Number *" type="tel" placeholder="e.g. 9876543210 (10-digit)" value={formData.mobile || ''} onChange={e => setFormData({ ...formData, mobile: e.target.value })} error={errors.mobile} />
             
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Select label="Source of Internship *" value={formData.sourceOfInternship} onChange={e => setFormData({ ...formData, sourceOfInternship: e.target.value as any })} options={[{ value: 'Campus Placement', label: 'Campus Placement' }, { value: 'Self Sourced', label: 'Self Sourced' }]} error={errors.sourceOfInternship} />
+              <div className="hidden sm:block"></div>
               <Select label="Program *" value={formData.program} onChange={e => setFormData({ ...formData, program: e.target.value as any })} options={[{ value: 'BBA', label: 'BBA' }, { value: 'MBA', label: 'MBA' }]} error={errors.program} />
               <Select label="Year of Admission *" value={formData.admissionYear} onChange={e => setFormData({ ...formData, admissionYear: e.target.value })} options={admissionYearOptions} error={errors.admissionYear} />
             </div>
@@ -517,7 +534,7 @@ export default function RegistrationForm() {
 
         {/* Section 4: HR Contact Details */}
         <div className="bg-white border border-gray-100 p-6 sm:p-8 rounded-xl shadow-sm space-y-6">
-          <h2 className="text-xl font-bold text-gray-900 border-b border-gray-100 pb-3">HR / Corporate Coordinator Contact</h2>
+          <h2 className="text-xl font-bold text-gray-900 border-b border-gray-100 pb-3">HR / Corporate Coordinator Contact {formData.sourceOfInternship === 'Self Sourced' ? '(Mandatory)' : ''}</h2>
           <p className="text-xs text-gray-500 -mt-3">Provide the details of the HR representative or corporate mentor handling your internship placement.</p>
           <div className="grid grid-cols-1 gap-y-6 gap-x-8 sm:grid-cols-3">
             <Input label="HR Coordinator Name *" placeholder="e.g. Jane Smith" value={formData.hrName || ''} onChange={e => setFormData({ ...formData, hrName: e.target.value })} error={errors.hrName} />
@@ -527,6 +544,7 @@ export default function RegistrationForm() {
         </div>
 
         {/* Section 5: Reporting Manager Details */}
+        {formData.sourceOfInternship === 'Campus Placement' && (
         <div className="bg-white border border-gray-100 p-6 sm:p-8 rounded-xl shadow-sm space-y-6">
           <h2 className="text-xl font-bold text-gray-900 border-b border-gray-100 pb-3">Reporting Manager Info</h2>
           <div>
@@ -552,6 +570,7 @@ export default function RegistrationForm() {
             <Input label={`Reporting Manager Contact ${formData.managerProvidedDetailsLater ? '' : '*'}`} placeholder="e.g. 9876543210" value={formData.managerPhone || ''} onChange={e => setFormData({ ...formData, managerPhone: e.target.value })} error={errors.managerPhone} disabled={formData.managerProvidedDetailsLater} />
           </div>
         </div>
+        )}
 
         {/* Section 6: Reporting Frequency */}
         <div className="bg-white border border-gray-100 p-6 sm:p-8 rounded-xl shadow-sm space-y-6">
@@ -574,6 +593,20 @@ export default function RegistrationForm() {
             </div>
           </div>
         </div>
+
+        {/* Section 7: Self Declaration */}
+        {formData.sourceOfInternship === 'Self Sourced' && (
+          <div className="bg-white border border-gray-100 p-6 sm:p-8 rounded-xl shadow-sm space-y-6">
+            <h2 className="text-xl font-bold text-gray-900 border-b border-gray-100 pb-3">Self-Declaration</h2>
+            <div className="flex items-start gap-3 bg-red-50 p-4 border border-red-100 rounded-md">
+              <input type="checkbox" id="selfDeclaration" className="mt-1 w-5 h-5 accent-[#B21B1C] rounded-sm cursor-pointer" checked={formData.selfDeclaration || false} onChange={e => setFormData({ ...formData, selfDeclaration: e.target.checked })} />
+              <label htmlFor="selfDeclaration" className="text-sm font-semibold text-gray-800 cursor-pointer select-none leading-relaxed">
+                I declare that the details provided are accurate and the internship has been self-sourced by me without the university's placement cell assistance. I take full responsibility for its authenticity.
+              </label>
+            </div>
+            {errors.selfDeclaration && <p className="text-sm text-red-500 font-semibold">{errors.selfDeclaration}</p>}
+          </div>
+        )}
 
         {/* Submit */}
         <div className="flex flex-col sm:flex-row justify-between items-center sm:items-end pt-10 gap-4 border-t border-gray-100">
