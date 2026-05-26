@@ -2759,9 +2759,7 @@ function AdminDashboard() {
   // Admin management states
   const [adminsList, setAdminsList] = useState<any[]>([]);
   const [isLoadingAdmins, setIsLoadingAdmins] = useState(false);
-  const [showAddAdminModal, setShowAddAdminModal] = useState(false);
-  const [newAdmin, setNewAdmin] = useState({ name: '', email: '', role: 'admin' });
-  const [isAddingAdmin, setIsAddingAdmin] = useState(false);
+
 
   // Managers management states
   const [managersList, setManagersList] = useState<any[]>([]);

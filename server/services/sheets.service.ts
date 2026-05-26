@@ -374,7 +374,6 @@ function rowToStudent(row: any, facultyMap?: Map<string, {name: string, email: s
     createdAt: row.get('Created_At'),
     updatedAt: row.get('Updated_At'),
     finalSignOff: (row.get('Final_Sign_Off') === 'completed' || row.get('Final_Sign_Off') === 'Completed' || row.get('Final_Sign_Off') === 'Approved') ? 'completed' : 'pending',
-    sourceOfInternship: row.get('Source_Of_Internship'),
     selfDeclaration: row.get('Self_Declaration') === 'TRUE' || row.get('Self_Declaration') === 'true'
   };
 }
