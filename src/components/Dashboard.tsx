@@ -1062,7 +1062,6 @@ function StudentDashboard() {
                       value={resubmittingFields[field] || ''}
                       onChange={e => setResubmittingFields({ ...resubmittingFields, [field]: e.target.value })}
                       options={[
-                        { value: 'Weekly', label: 'Weekly' },
                         { value: 'Bi-Weekly', label: 'Bi-Weekly' }
                       ]}
                       required
@@ -1680,7 +1679,7 @@ function FacultyDashboard() {
                     { label: 'Designation', key: 'designation', value: selectedStudent.student.designation },
                     { label: 'Joining Date', key: 'startDate', value: selectedStudent.student.startDate, isDate: true },
                     { label: 'Completion Date', key: 'endDate', value: selectedStudent.student.endDate, isDate: true },
-                    { label: 'Frequency', key: 'reportingFrequency', value: selectedStudent.student.reportingFrequency, isSelect: true, options: ['Weekly', 'Bi-Weekly'] }
+                    { label: 'Frequency', key: 'reportingFrequency', value: selectedStudent.student.reportingFrequency, isSelect: true, options: ['Bi-Weekly'] }
                   ].map((field) => (
                     <div key={field.key} className="flex justify-between items-center py-2 border-b border-gray-50">
                       <div className="w-1/3 text-xs font-bold text-gray-400 uppercase">{field.label}</div>

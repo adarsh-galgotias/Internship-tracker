@@ -28,7 +28,7 @@ export default function RegistrationForm() {
     hrName: '',
     hrEmail: '',
     hrPhone: '',
-    frequency: 'Bi-Weekly (Once in two weeks)',
+    frequency: 'Bi-Weekly',
     password: '',
     confirmPassword: '',
     sourceOfInternship: 'Campus Placement',
@@ -181,7 +181,7 @@ export default function RegistrationForm() {
       }
     }
 
-    if (formData.sourceOfInternship === 'Campus Placement' && formData.startDate && formData.managerProvidedDetailsLater) {
+    if (formData.startDate && formData.managerProvidedDetailsLater) {
       const daysSinceStart = differenceInDays(new Date(), new Date(formData.startDate));
       if (daysSinceStart >= 4) {
         newErrors.managerProvidedDetailsLater = `It has been 4 or more days since your Date of Joining. Manager details are now mandatory.`;
@@ -533,8 +533,9 @@ export default function RegistrationForm() {
         </div>
 
         {/* Section 4: HR Contact Details */}
+        {formData.sourceOfInternship === 'Self Sourced' && (
         <div className="bg-white border border-gray-100 p-6 sm:p-8 rounded-xl shadow-sm space-y-6">
-          <h2 className="text-xl font-bold text-gray-900 border-b border-gray-100 pb-3">HR / Corporate Coordinator Contact {formData.sourceOfInternship === 'Self Sourced' ? '(Mandatory)' : ''}</h2>
+          <h2 className="text-xl font-bold text-gray-900 border-b border-gray-100 pb-3">HR / Corporate Coordinator Contact (Mandatory)</h2>
           <p className="text-xs text-gray-500 -mt-3">Provide the details of the HR representative or corporate mentor handling your internship placement.</p>
           <div className="grid grid-cols-1 gap-y-6 gap-x-8 sm:grid-cols-3">
             <Input label="HR Coordinator Name *" placeholder="e.g. Jane Smith" value={formData.hrName || ''} onChange={e => setFormData({ ...formData, hrName: e.target.value })} error={errors.hrName} />
@@ -542,9 +543,9 @@ export default function RegistrationForm() {
             <Input label="HR Contact Number *" placeholder="e.g. 9876543210" value={formData.hrPhone || ''} onChange={e => setFormData({ ...formData, hrPhone: e.target.value })} error={errors.hrPhone} />
           </div>
         </div>
+        )}
 
         {/* Section 5: Reporting Manager Details */}
-        {formData.sourceOfInternship === 'Campus Placement' && (
         <div className="bg-white border border-gray-100 p-6 sm:p-8 rounded-xl shadow-sm space-y-6">
           <h2 className="text-xl font-bold text-gray-900 border-b border-gray-100 pb-3">Reporting Manager Info</h2>
           <div>
@@ -570,7 +571,6 @@ export default function RegistrationForm() {
             <Input label={`Reporting Manager Contact ${formData.managerProvidedDetailsLater ? '' : '*'}`} placeholder="e.g. 9876543210" value={formData.managerPhone || ''} onChange={e => setFormData({ ...formData, managerPhone: e.target.value })} error={errors.managerPhone} disabled={formData.managerProvidedDetailsLater} />
           </div>
         </div>
-        )}
 
         {/* Section 6: Reporting Frequency */}
         <div className="bg-white border border-gray-100 p-6 sm:p-8 rounded-xl shadow-sm space-y-6">
@@ -581,7 +581,7 @@ export default function RegistrationForm() {
                 label="How often you would like to record your Internship report" 
                 value={formData.frequency} 
                 onChange={e => setFormData({ ...formData, frequency: e.target.value as any })} 
-                options={[{ value: 'Weekly', label: 'Weekly (Once in a week)' }, { value: 'Bi-Weekly', label: 'Bi-Weekly (Once in two weeks)' }]} 
+                options={[{ value: 'Bi-Weekly', label: 'Bi-Weekly (Once in two weeks)' }]} 
                 error={errors.frequency} 
               />
             </div>

@@ -109,9 +109,9 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
         managerEmail: data.managerEmail,
         managerPhone: data.managerPhone,
         detailsProvided: !data.managerProvidedDetailsLater,
-        hrName: data.hrName,
-        hrEmail: data.hrEmail,
-        hrPhone: data.hrPhone,
+        hrName: data.sourceOfInternship === 'Self Sourced' ? data.hrName : '',
+        hrEmail: data.sourceOfInternship === 'Self Sourced' ? data.hrEmail : '',
+        hrPhone: data.sourceOfInternship === 'Self Sourced' ? data.hrPhone : '',
         passwordHash: hashed
       });
     } catch (err: any) {
@@ -125,8 +125,8 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
     }
 
     let devManagerLink: string | undefined = undefined;
-    // 10. Manager account setup (if manager email provided and not "provided details later")
-    if (data.managerEmail && !data.managerProvidedDetailsLater) {
+    // 10. Manager account setup (if manager email provided, not "provided details later", and it's Campus Placement)
+    if (data.managerEmail && !data.managerProvidedDetailsLater && data.sourceOfInternship !== 'Self Sourced') {
       const mgrEmail = data.managerEmail.toLowerCase().trim();
       const existingMgr = await findUserByEmail(mgrEmail);
       if (!existingMgr) {

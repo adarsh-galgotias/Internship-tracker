@@ -130,15 +130,15 @@ export function validateRegistrationData(data: any): ValidationResult {
     } else if (!isValidMobile(data.hrPhone)) {
       errors.push('HR phone is not a valid number.');
     }
-  } else {
-    // Campus Placement flow
-    if (!data?.managerProvidedDetailsLater) {
-      if (!isNonEmpty(data?.managerName)) errors.push('Manager name is required (or mark "provide later").');
-      if (!isNonEmpty(data?.managerEmail)) {
-        errors.push('Manager email is required (or mark "provide later").');
-      } else if (!isValidEmail(data.managerEmail)) {
-        errors.push('Manager email is not valid.');
-      }
+  }
+
+  // --- Manager fields (required for both Campus Placement and Self Sourced) ---
+  if (!data?.managerProvidedDetailsLater) {
+    if (!isNonEmpty(data?.managerName)) errors.push('Manager name is required (or mark "provide later").');
+    if (!isNonEmpty(data?.managerEmail)) {
+      errors.push('Manager email is required (or mark "provide later").');
+    } else if (!isValidEmail(data.managerEmail)) {
+      errors.push('Manager email is not valid.');
     }
   }
 
