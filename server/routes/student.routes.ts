@@ -406,8 +406,9 @@ router.post('/manager', async (req: AuthenticatedRequest, res: Response) => {
     const { hashPassword, generateResetToken } = await import('../services/auth.service');
     const { sendManagerSetupEmail, getBaseUrl } = await import('../services/email.service');
 
+    const isSelfSourced = studentRow?.get('Source_Of_Internship') === 'Self Sourced';
     const existingMgr = await findUserByEmail(emailClean);
-    if (!existingMgr) {
+    if (!existingMgr && !isSelfSourced) {
       const managerId = crypto.randomUUID();
       const placeholderHash = await hashPassword(crypto.randomBytes(16).toString('hex'));
 

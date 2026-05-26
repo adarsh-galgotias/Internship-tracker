@@ -39,6 +39,7 @@ export interface RegisterRequest {
   specialisation: string;
   company: string;
   designation: string;
+  sourceOfInternship: string;
   offerLetter: string; // URL
   startDate: string;
   endDate: string;
@@ -68,6 +69,8 @@ export interface StudentDetails {
   specialisation: string;
   company: string;
   designation: string;
+  sourceOfInternship?: string;
+  selfDeclaration?: boolean;
   offerLetter: string;
   startDate: string;
   endDate: string;

@@ -1022,6 +1022,10 @@ function StudentDashboard() {
               <div className="text-[10px] font-bold text-gray-400 uppercase">Duration & Section</div>
               <div className="font-semibold text-gray-900">{student.startDate} to {student.endDate} ({student.section})</div>
             </div>
+            <div>
+              <div className="text-[10px] font-bold text-gray-400 uppercase">Internship Source</div>
+              <div className="font-semibold text-gray-900">{student.sourceOfInternship || 'N/A'}</div>
+            </div>
           </div>
         </div>
 
@@ -2671,6 +2675,7 @@ function AdminDashboard() {
   const [statusFilter, setStatusFilter] = useState('');
   const [specFilter, setSpecFilter] = useState('');
   const [signOffFilter, setSignOffFilter] = useState('');
+  const [sourceFilter, setSourceFilter] = useState('');
   
   // Settings
   const [settings, setSettings] = useState<Record<string, string>>({});
@@ -2820,7 +2825,8 @@ function AdminDashboard() {
         program: programFilter,
         status: statusFilter,
         specialisation: specFilter,
-        signOff: signOffFilter
+        signOff: signOffFilter,
+        source: sourceFilter
       });
       const res = await authFetch(`/api/admin/students?${queryParams}`);
       const result = await res.json();
@@ -3319,6 +3325,15 @@ function AdminDashboard() {
               <option value="">All Sign-offs</option>
               <option value="pending">Pending</option>
               <option value="completed">Completed</option>
+            </select>
+            <select
+              className="bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm outline-none cursor-pointer"
+              value={sourceFilter}
+              onChange={e => { setSourceFilter(e.target.value); setPage(1); }}
+            >
+              <option value="">All Sources</option>
+              <option value="Campus Placement">Campus Placement</option>
+              <option value="Self Sourced">Self Sourced</option>
             </select>
           </div>
 

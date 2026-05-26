@@ -84,7 +84,7 @@ function getTransporter() {
   });
 }
 
-export async function sendNotification(to: string, subject: string, htmlBody: string): Promise<boolean> {
+async function sendImmediate(to: string, subject: string, htmlBody: string): Promise<boolean> {
   const isProduction = process.env.NODE_ENV === 'production' || process.env.RENDER === 'true';
   if (isProduction) {
     console.log(`✉️ Running in production on Render. Queueing email [${subject}] to [${to}] in Google Sheets.`);
@@ -127,6 +127,73 @@ export async function sendNotification(to: string, subject: string, htmlBody: st
     console.log(`✉️ Fallback: Queueing email in Google Sheets...`);
     return queueEmail(to, subject, htmlBody);
   }
+}
+
+interface BatchedEmail {
+  to: string;
+  subject: string;
+  htmlBody: string;
+}
+
+class EmailBatcher {
+  private batches: Map<string, BatchedEmail[]> = new Map();
+  private timers: Map<string, NodeJS.Timeout> = new Map();
+  private batchWindowMs = 60000;
+
+  async add(to: string, subject: string, htmlBody: string) {
+    if (!this.batches.has(to)) {
+      this.batches.set(to, []);
+    }
+    this.batches.get(to)!.push({ to, subject, htmlBody });
+
+    if (this.timers.has(to)) {
+      clearTimeout(this.timers.get(to)!);
+    }
+
+    this.timers.set(to, setTimeout(() => this.flush(to), this.batchWindowMs));
+  }
+
+  private async flush(to: string) {
+    const emails = this.batches.get(to);
+    this.batches.delete(to);
+    this.timers.delete(to);
+
+    if (!emails || emails.length === 0) return;
+
+    if (emails.length === 1) {
+      await sendImmediate(emails[0].to, emails[0].subject, emails[0].htmlBody);
+    } else {
+      const combinedSubject = "Multiple Notifications — Internship Portal";
+      let combinedHtml = `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
+          <h2 style="color: #B21B1C; text-align: center;">You have ${emails.length} new notifications</h2>
+          <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;" />
+      `;
+      emails.forEach((e) => {
+        combinedHtml += `
+          <div style="margin-bottom: 20px; padding: 15px; background: #f9f9f9; border-left: 4px solid #B21B1C; border-radius: 4px;">
+            <h3 style="margin-top: 0; color: #333;">${e.subject}</h3>
+            <div>${e.htmlBody}</div>
+          </div>
+        `;
+      });
+      combinedHtml += `
+          <p style="color: #666; font-size: 12px; text-align: center; margin-top: 30px;">
+            &copy; ${new Date().getFullYear()} Galgotias University. All Rights Reserved.
+          </p>
+        </div>
+      `;
+      await sendImmediate(to, combinedSubject, combinedHtml);
+    }
+  }
+}
+
+export const emailBatcher = new EmailBatcher();
+
+export async function sendNotification(to: string, subject: string, htmlBody: string): Promise<boolean> {
+  // Batch emails directed to the same user
+  emailBatcher.add(to, subject, htmlBody);
+  return true;
 }
 
 export async function sendVerificationEmail(to: string, name: string, token: string, baseUrl?: string): Promise<boolean> {

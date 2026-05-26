@@ -340,6 +340,7 @@ function rowToStudent(row: any) {
     specialisation: row.get('Specialisation'),
     company: row.get('Company'),
     designation: row.get('Designation'),
+    sourceOfInternship: row.get('Source_Of_Internship'),
     offerLetterUrl: row.get('Offer_Letter_URL'),
     startDate: row.get('Start_Date'),
     endDate: row.get('End_Date'),
@@ -883,6 +884,9 @@ export async function getAllStudents(page = 1, limit = 25, filters?: any): Promi
     }
     if (filters.signOff) {
       students = students.filter(s => s.finalSignOff === filters.signOff);
+    }
+    if (filters.source) {
+      students = students.filter(s => s.sourceOfInternship === filters.source);
     }
     if (filters.search) {
       const q = filters.search.toLowerCase();

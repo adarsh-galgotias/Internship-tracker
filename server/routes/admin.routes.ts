@@ -42,13 +42,15 @@ router.get('/students', async (req: AuthenticatedRequest, res: Response) => {
     const specialisation = req.query.specialisation as string;
     const search = req.query.search as string;
     const signOff = req.query.signOff as string;
+    const source = req.query.source as string;
 
     const result = await getAllStudents(page, limit, {
       program,
       status,
       specialisation,
       search,
-      signOff
+      signOff,
+      source
     });
 
     res.json({

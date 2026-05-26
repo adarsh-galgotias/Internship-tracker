@@ -36,6 +36,8 @@ function rowToStudent(row: any) {
     specialisation: row.get('Specialisation'),
     company: row.get('Company'),
     designation: row.get('Designation'),
+    sourceOfInternship: row.get('Source_Of_Internship'),
+    selfDeclaration: row.get('Self_Declaration') === 'TRUE' || row.get('Self_Declaration') === 'true',
     offerLetterUrl: row.get('Offer_Letter_URL'),
     startDate: row.get('Start_Date'),
     endDate: row.get('End_Date'),

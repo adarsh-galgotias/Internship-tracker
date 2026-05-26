@@ -66,6 +66,8 @@ router.get('/students', async (req: AuthenticatedRequest, res: Response) => {
         specialisation: studentRow.get('Specialisation'),
         company: studentRow.get('Company'),
         designation: studentRow.get('Designation'),
+        sourceOfInternship: studentRow.get('Source_Of_Internship'),
+        selfDeclaration: studentRow.get('Self_Declaration') === 'TRUE' || studentRow.get('Self_Declaration') === 'true',
         offerLetterUrl: studentRow.get('Offer_Letter_URL'),
         startDate: studentRow.get('Start_Date'),
         endDate: studentRow.get('End_Date'),
