@@ -1,6 +1,6 @@
 import { Router, Response } from 'express';
 import { AuthenticatedRequest, authenticate } from '../middleware/auth';
-import { getDoc } from '../services/sheets.service';
+import { getDoc } from '../services/db.service';
 
 const router = Router();
 

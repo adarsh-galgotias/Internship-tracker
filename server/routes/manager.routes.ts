@@ -6,7 +6,7 @@ import {
   getISTTimestamp,
   findStudentById,
   getVerificationStatus
-} from '../services/sheets.service';
+} from '../services/db.service';
 import { logAudit } from '../services/audit.service';
 import crypto from 'crypto';
 import { writeQueue } from '../utils/writeQueue';

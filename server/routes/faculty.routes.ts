@@ -10,7 +10,7 @@ import {
   findHRDetails,
   getVerificationStatus,
   clearUsersCache
-} from '../services/sheets.service';
+} from '../services/db.service';
 import { logAudit } from '../services/audit.service';
 import crypto from 'crypto';
 import { writeQueue } from '../utils/writeQueue';
@@ -21,7 +21,7 @@ const router = Router();
 router.use(authenticate);
 router.use(authorize('faculty'));
 
-import { getDoc, findManagerDetails, findHRDetails, getVerificationStatus, getFacultyMasterMap } from '../services/sheets.service';
+import { getDoc, findManagerDetails, findHRDetails, getVerificationStatus, getFacultyMasterMap } from '../services/db.service';
 
 // Helper to convert sheet row to student model (similar to rowToStudent in sheets.service.ts)
 function rowToStudent(row: any, facultyMap?: Map<string, {name: string, email: string}>) {
@@ -413,7 +413,7 @@ router.post('/evaluate-final-report', async (req: AuthenticatedRequest, res: Res
       const studentName = studentRow.get('Name');
       const facultyName = req.user?.name || 'Faculty Advisor';
       const { sendFacultyReportEvaluationNotification, getBaseUrl } = await import('../services/email.service');
-      const { getFormSettings } = await import('../services/sheets.service');
+      const { getFormSettings } = await import('../services/db.service');
       
       const settings = await getFormSettings();
       const isPublished = settings['Publish_Final_Results'] === 'Yes';

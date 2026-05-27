@@ -2,7 +2,7 @@ import nodemailer from 'nodemailer';
 import * as dotenv from 'dotenv';
 import path from 'path';
 import { logAudit } from './audit.service';
-import { queueEmail } from './sheets.service';
+import { queueEmail } from './db.service';
 
 // Force load env from the absolute path of the workspace root to avoid any cwd issues
 const envPath = path.resolve(process.cwd(), '.env');

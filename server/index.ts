@@ -29,7 +29,7 @@ for (const varName of CRITICAL_VARS) {
   }
 }
 
-import { initializeSheets, isGoogleSheetsConfigured } from './services/sheets.service';
+import { initializeSheets, isGoogleSheetsConfigured } from './services/db.service';
 import { apiLimiter, readLimiter, writeLimiter } from './middleware/rateLimit';
 import authRoutes from './routes/auth.routes';
 import studentRoutes from './routes/student.routes';
