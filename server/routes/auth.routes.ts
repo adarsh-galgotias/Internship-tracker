@@ -253,7 +253,7 @@ router.post('/login', authLimiter, async (req: Request, res: Response) => {
     if (!user) {
       return res.status(401).json({
         success: false,
-        message: 'Invalid email/roll number or password.'
+        message: 'Account does not exist.'
       });
     }
 
