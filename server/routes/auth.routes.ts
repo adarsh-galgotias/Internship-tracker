@@ -1,6 +1,5 @@
 import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
-import { writeQueue } from '../utils/writeQueue';
 import {
   validateRegistrationData,
   validateLoginData
@@ -9,7 +8,6 @@ import {
   createUserAccount,
   findUserByEmail,
   registerStudentAtomic,
-  getDoc,
   getFormSettings,
   storeVerificationToken,
   verifyEmailToken,
@@ -17,8 +15,12 @@ import {
   verifyPasswordResetToken,
   updatePassword,
   markEmailVerified,
-  updateUserLogin
-} from '../services/sheets.service';
+  updateUserLogin,
+  prisma,
+  clearUsersCache,
+  getISTTimestamp
+} from '../services/db.service';
+import { syncToSheet } from '../services/sheets-sync.service';
 import {
   hashPassword,
   comparePassword,
@@ -125,13 +127,12 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
     }
 
     let devManagerLink: string | undefined = undefined;
-    // 10. Manager account setup (if manager email provided, not "provided details later", and it's Campus Placement)
+    // 10. Manager account setup
     if (data.managerEmail && !data.managerProvidedDetailsLater && data.sourceOfInternship !== 'Self Sourced') {
       const mgrEmail = data.managerEmail.toLowerCase().trim();
       const existingMgr = await findUserByEmail(mgrEmail);
       if (!existingMgr) {
         const managerId = crypto.randomUUID();
-        // Generate placeholder hash that manager can reset via token
         const placeholderHash = await hashPassword(crypto.randomBytes(16).toString('hex'));
         
         await createUserAccount({
@@ -140,55 +141,44 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
           passwordHash: placeholderHash,
           role: 'manager',
           displayName: data.managerName || 'Reporting Manager',
-          emailVerified: true, // Auto-verified since it comes from verified student submission
+          emailVerified: true,
           accountStatus: 'pending_verification'
         });
 
-        // Store reset token to invite manager to set password
         const managerToken = generateResetToken();
         await storePasswordResetToken(managerToken, managerId, mgrEmail);
         
         const baseUrl = getBaseUrl(req);
-        // Send email
         const mgrEmailSent = await sendManagerSetupEmail(mgrEmail, data.managerName, data.name, managerToken, baseUrl);
         if (!mgrEmailSent) {
           devManagerLink = `${baseUrl}/reset-password?token=${managerToken}`;
         }
       }
     }
+    
     // Check if this manager is assigned to multiple students
     if (data.managerEmail && data.sourceOfInternship !== 'Self Sourced') {
       try {
-        const doc = await getDoc();
-        const managerSheet = doc.sheetsByTitle['Manager_Details'];
-        const managerRows = await managerSheet.getRows();
-        const existingStudentsForMgr = managerRows.filter(
-          r => r.get('Manager_Email')?.toLowerCase().trim() === data.managerEmail.toLowerCase().trim()
-        );
-
-        const studentsSheet = doc.sheetsByTitle['Students'];
-        const studentRows = await studentsSheet.getRows();
-
-        const activeMappings = existingStudentsForMgr.filter(mr => {
-          const stdId = mr.get('Student_ID');
-          const stdRow = studentRows.find(sr => sr.get('Student_ID') === stdId);
-          return stdRow && stdRow.get('Source_Of_Internship') !== 'Self Sourced';
+        const managerEmailNorm = data.managerEmail.toLowerCase().trim();
+        const existingStudentsForMgr = await prisma.managerDetail.findMany({
+          where: { managerEmail: managerEmailNorm },
+          include: { student: true }
         });
 
+        const activeMappings = existingStudentsForMgr.filter(mr => 
+          mr.student && mr.student.sourceOfInternship !== 'Self Sourced'
+        );
+
         if (activeMappings.length > 1) {
-          const mappedStudentsList = activeMappings.map(mr => {
-            const stdId = mr.get('Student_ID');
-            const stdRow = studentRows.find(sr => sr.get('Student_ID') === stdId);
-            return {
-              name: stdRow ? stdRow.get('Name') : 'Unknown Student',
-              rollNo: stdRow ? stdRow.get('Roll_No') : 'N/A',
-              company: stdRow ? stdRow.get('Company') : 'N/A'
-            };
-          });
+          const mappedStudentsList = activeMappings.map(mr => ({
+            name: mr.student?.name || 'Unknown Student',
+            rollNo: mr.student?.rollNo || 'N/A',
+            company: mr.student?.company || 'N/A'
+          }));
 
           const { sendManagerMultipleStudentsNotification } = await import('../services/email.service');
           sendManagerMultipleStudentsNotification(
-            data.managerEmail.toLowerCase().trim(),
+            managerEmailNorm,
             data.managerName || 'Reporting Manager',
             mappedStudentsList
           ).catch(err => console.error('Error sending multiple students notification to manager:', err));
@@ -215,14 +205,14 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
       reasonComment: isLate ? 'Registration submitted after deadline (late approval allowed)' : 'Normal registration'
     });
 
-      const isDev = process.env.NODE_ENV !== 'production' && process.env.RENDER !== 'true';
+    const isDev = process.env.NODE_ENV !== 'production' && process.env.RENDER !== 'true';
 
-      res.status(201).json({
-        success: true,
-        message: 'Registration successful! Please check your email to verify your account.',
-        devVerificationLink: (!emailSent && isDev) ? `${baseUrl}/verify-email?token=${verifyToken}` : undefined,
-        devManagerLink: isDev ? devManagerLink : undefined
-      });
+    res.status(201).json({
+      success: true,
+      message: 'Registration successful! Please check your email to verify your account.',
+      devVerificationLink: (!emailSent && isDev) ? `${baseUrl}/verify-email?token=${verifyToken}` : undefined,
+      devManagerLink: isDev ? devManagerLink : undefined
+    });
 
   } catch (error: any) {
     console.error('Registration error:', error);
@@ -254,15 +244,9 @@ router.post('/login', authLimiter, async (req: Request, res: Response) => {
       user = await findUserByEmail(input);
     } else {
       // B. Input is Roll No, find student roll row
-      const doc = await getDoc();
-      const studentsSheet = doc.sheetsByTitle['Students'];
-      const studentRows = await studentsSheet.getRows();
-      const studentRow = studentRows.find(
-        r => r.get('Roll_No')?.toLowerCase().trim() === input
-      );
-      if (studentRow) {
-        const studentEmail = studentRow.get('Email');
-        user = await findUserByEmail(studentEmail);
+      const student = await prisma.student.findUnique({ where: { rollNo: input } });
+      if (student) {
+        user = await findUserByEmail(student.email);
       }
     }
 
@@ -367,17 +351,13 @@ router.get('/verify-email', authLimiter, async (req: Request, res: Response) => 
     await markEmailVerified(userId);
 
     // Get verified user info for audit
-    const doc = await getDoc();
-    const usersSheet = doc.sheetsByTitle['User_Accounts'];
-    const rows = await usersSheet.getRows();
-    const userRow = rows.find(r => r.get('User_ID') === userId);
-
+    const userRow = await prisma.userAccount.findUnique({ where: { userId } });
     if (userRow) {
       logAudit({
         recordId: userId,
-        userRole: userRow.get('Role'),
-        userName: userRow.get('Display_Name'),
-        userEmail: userRow.get('Email'),
+        userRole: userRow.role,
+        userName: userRow.displayName,
+        userEmail: userRow.email,
         actionType: 'STUDENT_EMAIL_VERIFIED'
       });
     }
@@ -409,7 +389,6 @@ router.post('/forgot-password', authLimiter, async (req: Request, res: Response)
 
     const user = await findUserByEmail(email);
     if (!user) {
-      // Graceful response for security - don't leak account existence
       return res.json({
         success: true,
         message: 'If the email is registered, a password reset link has been sent.'
@@ -486,24 +465,20 @@ router.post('/reset-password', authLimiter, async (req: Request, res: Response) 
     const hashed = await hashPassword(newPassword);
     await updatePassword(userId, hashed);
 
-    // Get user details for audit and status activation (managers are pending password reset before they act)
-    const doc = await getDoc();
-    const usersSheet = doc.sheetsByTitle['User_Accounts'];
-    const rows = await usersSheet.getRows();
-    const userRow = rows.find(r => r.get('User_ID') === userId);
+    // Get user details for audit and status activation
+    const userRow = await prisma.userAccount.findUnique({ where: { userId } });
 
     if (userRow) {
-      // If a manager activates their account by setting a password, change state to active
-      if (userRow.get('Role') === 'manager' && userRow.get('Account_Status') === 'pending_verification') {
-        userRow.set('Account_Status', 'active');
-        await writeQueue.enqueue(() => userRow.save(), 'updateUserAccountStatus');
+      if (userRow.role === 'manager' && userRow.accountStatus === 'pending_verification') {
+        await prisma.userAccount.update({ where: { userId }, data: { accountStatus: 'active' } });
+        syncToSheet('User_Accounts', { Account_Status: 'active' }, 'User_ID', userId, true);
       }
 
       logAudit({
         recordId: userId,
-        userRole: userRow.get('Role'),
-        userName: userRow.get('Display_Name'),
-        userEmail: userRow.get('Email'),
+        userRole: userRow.role,
+        userName: userRow.displayName,
+        userEmail: userRow.email,
         actionType: 'PASSWORD_RESET_COMPLETED'
       });
     }
@@ -542,12 +517,9 @@ router.post('/refresh', authLimiter, async (req: Request, res: Response) => {
     }
 
     // Load user account
-    const doc = await getDoc();
-    const sheet = doc.sheetsByTitle['User_Accounts'];
-    const rows = await sheet.getRows();
-    const row = rows.find(r => r.get('User_ID') === decoded.userId);
+    const row = await prisma.userAccount.findUnique({ where: { userId: decoded.userId } });
 
-    if (!row || row.get('Account_Status') === 'disabled') {
+    if (!row || row.accountStatus === 'disabled') {
       return res.status(401).json({
         success: false,
         message: 'User account disabled or not found.'
@@ -555,10 +527,10 @@ router.post('/refresh', authLimiter, async (req: Request, res: Response) => {
     }
 
     const newAccessToken = generateAccessToken({
-      userId: row.get('User_ID'),
-      email: row.get('Email'),
-      role: row.get('Role'),
-      name: row.get('Display_Name')
+      userId: row.userId,
+      email: row.email,
+      role: row.role,
+      name: row.displayName
     });
 
     res.json({
@@ -576,10 +548,10 @@ router.post('/refresh', authLimiter, async (req: Request, res: Response) => {
   }
 });
 
-// GET specialisations (Public route for registration dropdown)
+// GET specialisations
 router.get('/specialisations', async (req: Request, res: Response) => {
   try {
-    const { getSpecialisations } = await import('../services/sheets.service');
+    const { getSpecialisations } = await import('../services/db.service');
     const specs = await getSpecialisations();
     res.json({
       success: true,
@@ -590,32 +562,29 @@ router.get('/specialisations', async (req: Request, res: Response) => {
   }
 });
 
-// GET current authenticated user dynamically from sheet (removes session caching stale issues)
+// GET current authenticated user dynamically
 router.get('/me', authenticate, async (req: AuthenticatedRequest, res: Response) => {
   try {
     if (!req.user) {
       return res.status(401).json({ success: false, message: 'Not authenticated.' });
     }
 
-    const doc = await getDoc();
-    const sheet = doc.sheetsByTitle['User_Accounts'];
-    const rows = await sheet.getRows();
-    const row = rows.find(r => r.get('User_ID') === req.user?.userId);
+    const row = await prisma.userAccount.findUnique({ where: { userId: req.user.userId } });
 
-    if (!row || row.get('Account_Status') === 'disabled') {
+    if (!row || row.accountStatus === 'disabled') {
       return res.status(401).json({ success: false, message: 'User account disabled or not found.' });
     }
 
-    const currentRole = row.get('Role');
+    const currentRole = row.role;
     const tokenRole = req.user.role;
 
     let newAccessToken = null;
     if (currentRole !== tokenRole) {
       newAccessToken = generateAccessToken({
-        userId: row.get('User_ID'),
-        email: row.get('Email'),
+        userId: row.userId,
+        email: row.email,
         role: currentRole,
-        name: row.get('Display_Name')
+        name: row.displayName
       });
     }
 
@@ -623,11 +592,11 @@ router.get('/me', authenticate, async (req: AuthenticatedRequest, res: Response)
       success: true,
       data: {
         user: {
-          id: row.get('User_ID'),
-          userId: row.get('User_ID'),
-          email: row.get('Email'),
+          id: row.userId,
+          userId: row.userId,
+          email: row.email,
           role: currentRole,
-          name: row.get('Display_Name')
+          name: row.displayName
         },
         accessToken: newAccessToken
       }
@@ -665,39 +634,39 @@ router.post('/change-password', authenticate, async (req: AuthenticatedRequest, 
     }
 
     // Load user account to verify current password
-    const doc = await getDoc();
-    const sheet = doc.sheetsByTitle['User_Accounts'];
-    const rows = await sheet.getRows();
-    const userRow = rows.find(r => r.get('User_ID') === userId);
+    const userRow = await prisma.userAccount.findUnique({ where: { userId } });
 
     if (!userRow) {
       return res.status(404).json({ success: false, message: 'User account not found.' });
     }
 
-    const isMatch = await comparePassword(currentPassword, userRow.get('Password_Hash'));
+    const isMatch = await comparePassword(currentPassword, userRow.passwordHash);
     if (!isMatch) {
       return res.status(400).json({ success: false, message: 'Current password is incorrect.' });
     }
 
     const hashed = await hashPassword(newPassword);
-    userRow.set('Password_Hash', hashed);
     
-    // If manager, activate status
-    if (userRow.get('Role') === 'manager' && userRow.get('Account_Status') === 'pending_verification') {
-      userRow.set('Account_Status', 'active');
-    }
-    
-    await writeQueue.enqueue(() => userRow.save(), 'changeUserPassword');
+    await prisma.userAccount.update({
+      where: { userId },
+      data: { 
+        passwordHash: hashed,
+        accountStatus: (userRow.role === 'manager' && userRow.accountStatus === 'pending_verification') ? 'active' : userRow.accountStatus 
+      }
+    });
 
-    // Invalidate user cache
-    const { clearUsersCache } = await import('../services/sheets.service');
+    syncToSheet('User_Accounts', {
+      Password_Hash: hashed,
+      Account_Status: (userRow.role === 'manager' && userRow.accountStatus === 'pending_verification') ? 'active' : userRow.accountStatus
+    }, 'User_ID', userId, true);
+
     clearUsersCache();
 
     logAudit({
       recordId: userId,
-      userRole: userRow.get('Role'),
-      userName: userRow.get('Display_Name'),
-      userEmail: userRow.get('Email'),
+      userRole: userRow.role,
+      userName: userRow.displayName,
+      userEmail: userRow.email,
       actionType: 'PASSWORD_CHANGED_BY_USER'
     });
 
@@ -710,4 +679,3 @@ router.post('/change-password', authenticate, async (req: AuthenticatedRequest, 
 });
 
 export default router;
-

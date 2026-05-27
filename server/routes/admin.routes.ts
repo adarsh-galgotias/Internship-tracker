@@ -11,19 +11,19 @@ import {
   getSpecialisations,
   addSpecialisation,
   deleteSpecialisation,
-  getDoc,
   getISTTimestamp,
   createUserAccount,
-  getManagersList,
   findUserByEmail,
   storeVerificationToken,
-  storePasswordResetToken
-} from '../services/sheets.service';
+  storePasswordResetToken,
+  prisma,
+  clearUsersCache
+} from '../services/db.service';
+import { syncToSheet, syncDeleteToSheet } from '../services/sheets-sync.service';
 import { logAudit } from '../services/audit.service';
 import { hashPassword, generateVerificationToken, generateResetToken } from '../services/auth.service';
 import { sendFacultyAccountEmail, sendAdminAccountEmail, getBaseUrl, sendVerificationEmail, sendManagerSetupEmail, sendPasswordResetEmail } from '../services/email.service';
 import crypto from 'crypto';
-import { writeQueue } from '../utils/writeQueue';
 
 const router = Router();
 
@@ -80,34 +80,27 @@ router.get('/students/:id', async (req: AuthenticatedRequest, res: Response) => 
     const manager = await findManagerDetails(studentId);
     const hr = await findHRDetails(studentId);
 
-    // Fetch reports
-    const doc = await getDoc();
-    const tasksSheet = doc.sheetsByTitle['Core_Task_Log'];
-    const tasksRows = await tasksSheet.getRows();
-    const taskLogs = tasksRows
-      .filter(r => r.get('Student_ID') === studentId)
-      .map(r => ({
-        logId: r.get('Log_ID'),
-        reportNumber: parseInt(r.get('Report_Number')),
-        dateRange: r.get('Date_Range'),
-        taskDetails: r.get('Task_Details'),
-        managerName: r.get('Manager_Name'),
-        submittedAt: r.get('Submitted_At')
-      }));
+    // Fetch reports from PostgreSQL
+    const tasksRows = await prisma.coreTaskLog.findMany({ where: { studentId } });
+    const taskLogs = tasksRows.map(r => ({
+      logId: r.logId,
+      reportNumber: r.reportNumber,
+      dateRange: r.dateRange,
+      taskDetails: r.taskDetails,
+      managerName: r.managerName,
+      submittedAt: r.submittedAt instanceof Date ? r.submittedAt.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }) : r.submittedAt
+    }));
 
-    const reviewsSheet = doc.sheetsByTitle['Performance_Review'];
-    const reviewsRows = await reviewsSheet.getRows();
-    const reviews = reviewsRows
-      .filter(r => r.get('Student_ID') === studentId)
-      .map(r => ({
-        reviewId: r.get('Review_ID'),
-        reportNumber: parseInt(r.get('Report_Number')),
-        dateRange: r.get('Date_Range'),
-        reviewDetails: r.get('Review_Details'),
-        q1OverallPerformance: parseInt(r.get('Q1_Overall_Performance')),
-        q2LikelyToHire: parseInt(r.get('Q2_Likely_To_Hire')),
-        submittedAt: r.get('Submitted_At')
-      }));
+    const reviewsRows = await prisma.performanceReview.findMany({ where: { studentId } });
+    const reviews = reviewsRows.map(r => ({
+      reviewId: r.reviewId,
+      reportNumber: r.reportNumber,
+      dateRange: r.dateRange,
+      reviewDetails: r.reviewDetails,
+      q1OverallPerformance: r.q1OverallPerformance,
+      q2LikelyToHire: r.q2LikelyToHire,
+      submittedAt: r.submittedAt instanceof Date ? r.submittedAt.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }) : r.submittedAt
+    }));
 
     res.json({
       success: true,
@@ -144,7 +137,7 @@ router.get('/settings', async (req: AuthenticatedRequest, res: Response) => {
 // UPDATE form settings
 router.put('/settings', async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { settings } = req.body; // e.g. { Form_Open: "Yes", Deadline_Date: "2026-06-30" }
+    const { settings } = req.body;
     if (!settings || typeof settings !== 'object') {
       return res.status(400).json({ success: false, message: 'Invalid payload.' });
     }
@@ -174,30 +167,19 @@ router.put('/settings', async (req: AuthenticatedRequest, res: Response) => {
       if (key === 'Publish_Final_Results' && String(value) === 'Yes' && oldPublishVal !== 'Yes') {
         // Send email notifications to all students with evaluated reports
         try {
-          const doc = await getDoc();
-          const studentsSheet = doc.sheetsByTitle['Students'];
-          const studentRows = await studentsSheet.getRows();
-          
-          const evalSheet = doc.sheetsByTitle['Final_Evaluations'];
-          const evalRows = await evalSheet.getRows();
-          
-          const evaluatedStudentIds = new Set(
-            evalRows
-              .filter(r => r.get('Status') === 'Approved')
-              .map(r => r.get('Student_ID'))
-          );
+          const evalRows = await prisma.finalEvaluation.findMany({ where: { status: 'Approved' } });
+          const evaluatedStudentIds = new Set(evalRows.map(r => r.studentId));
+
+          const studentRows = await prisma.student.findMany({
+            where: { studentId: { in: Array.from(evaluatedStudentIds) } }
+          });
 
           const { sendStudentResultsPublishedNotification, getBaseUrl } = await import('../services/email.service');
           
           for (const sRow of studentRows) {
-            const studentId = sRow.get('Student_ID');
-            if (evaluatedStudentIds.has(studentId)) {
-              const studentEmail = sRow.get('Email');
-              const studentName = sRow.get('Name');
-              if (studentEmail) {
-                sendStudentResultsPublishedNotification(studentEmail, studentName, getBaseUrl(req))
-                  .catch(err => console.error(`Error sending results publish email to ${studentEmail}:`, err));
-              }
+            if (sRow.email) {
+              sendStudentResultsPublishedNotification(sRow.email, sRow.name, getBaseUrl(req))
+                .catch(err => console.error(`Error sending results publish email to ${sRow.email}:`, err));
             }
           }
         } catch (mailErr) {
@@ -299,51 +281,42 @@ router.get('/audit-logs', async (req: AuthenticatedRequest, res: Response) => {
     const page = parseInt(req.query.page as string || '1');
     const limit = parseInt(req.query.limit as string || '50');
     const search = req.query.search as string;
-
-    const doc = await getDoc();
-    const sheet = doc.sheetsByTitle['Audit_Logs'];
-    const rows = await sheet.getRows();
     
-    let logs = rows.map(r => ({
-      logId: r.get('Log_ID'),
-      recordId: r.get('Record_ID'),
-      userRole: r.get('User_Role'),
-      userName: r.get('User_Name'),
-      userEmail: r.get('User_Email'),
-      actionType: r.get('Action_Type'),
-      fieldChanged: r.get('Field_Changed'),
-      previousValue: r.get('Previous_Value'),
-      newValue: r.get('New_Value'),
-      reasonComment: r.get('Reason_Comment'),
-      ipAddress: r.get('IP_Address'),
-      userAgent: r.get('User_Agent'),
-      timestamp: r.get('Timestamp')
-    }));
-
-    // Filter
+    const where: any = {};
     if (search) {
       const q = search.toLowerCase();
-      logs = logs.filter(l => 
-        l.userEmail.toLowerCase().includes(q) || 
-        l.actionType.toLowerCase().includes(q) ||
-        l.userName.toLowerCase().includes(q)
-      );
+      where.OR = [
+        { userEmail: { contains: q, mode: 'insensitive' } },
+        { actionType: { contains: q, mode: 'insensitive' } },
+        { userName: { contains: q, mode: 'insensitive' } }
+      ];
     }
 
-    // Sort descending by timestamp/index
-    logs.reverse();
-
-    const total = logs.length;
-    const totalPages = Math.ceil(total / limit);
-    const offset = (page - 1) * limit;
-    const paginatedData = logs.slice(offset, offset + limit);
+    const [total, rows] = await Promise.all([
+      prisma.auditLog.count({ where }),
+      prisma.auditLog.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit
+      })
+    ]);
+    
+    const paginatedData = rows.map(r => ({
+      logId: r.logId, recordId: r.recordId, userRole: r.userRole,
+      userName: r.userName, userEmail: r.userEmail, actionType: r.actionType,
+      fieldChanged: r.fieldChanged, previousValue: r.previousValue,
+      newValue: r.newValue, reasonComment: r.reasonComment,
+      ipAddress: r.ipAddress, userAgent: r.userAgent,
+      timestamp: r.createdAt instanceof Date ? r.createdAt.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }) : r.createdAt
+    }));
 
     res.json({
       success: true,
       data: paginatedData,
       total,
       page,
-      totalPages
+      totalPages: Math.ceil(total / limit)
     });
 
   } catch (error) {
@@ -354,9 +327,7 @@ router.get('/audit-logs', async (req: AuthenticatedRequest, res: Response) => {
 // GET admin dashboard stats
 router.get('/dashboard', async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const doc = await getDoc();
-    const sheet = doc.sheetsByTitle['Students'];
-    const rows = await sheet.getRows();
+    const rows = await prisma.student.findMany();
     
     const stats = {
       totalStudents: rows.length,
@@ -374,38 +345,33 @@ router.get('/dashboard', async (req: AuthenticatedRequest, res: Response) => {
     };
 
     for (const r of rows) {
-      const status = r.get('Registration_Status');
-      if (status === 'Pending') stats.pending++;
-      else if (status === 'Review_Pending') stats.reviewPending++;
-      else if (status === 'Approved') stats.approved++;
-      else if (status === 'Rejected') stats.rejected++;
+      if (r.registrationStatus === 'Pending') stats.pending++;
+      else if (r.registrationStatus === 'Review_Pending') stats.reviewPending++;
+      else if (r.registrationStatus === 'Approved') stats.approved++;
+      else if (r.registrationStatus === 'Rejected') stats.rejected++;
 
-      if (r.get('Submitted_After_Deadline') === 'Yes') {
+      if (r.submittedAfterDeadline) {
         stats.submittedAfterDeadline++;
       }
 
-      const signOffVal = r.get('Final_Sign_Off');
-      if (signOffVal === 'completed' || signOffVal === 'Completed' || signOffVal === 'Approved') {
+      if (r.finalSignOff === 'completed' || r.finalSignOff === 'Completed' || r.finalSignOff === 'Approved') {
         stats.signOffCompleted++;
       } else {
         stats.signOffPending++;
       }
 
-      const source = r.get('Source_Of_Internship');
-      if (source === 'Campus Placement') {
+      if (r.sourceOfInternship === 'Campus Placement') {
         stats.campusPlacement++;
-      } else if (source === 'Self Sourced') {
+      } else if (r.sourceOfInternship === 'Self Sourced') {
         stats.selfSourced++;
       }
 
-      const prog = r.get('Program');
-      if (prog) {
-        stats.programDistribution[prog] = (stats.programDistribution[prog] || 0) + 1;
+      if (r.program) {
+        stats.programDistribution[r.program] = (stats.programDistribution[r.program] || 0) + 1;
       }
 
-      const spec = r.get('Specialisation');
-      if (spec) {
-        stats.specialisationDistribution[spec] = (stats.specialisationDistribution[spec] || 0) + 1;
+      if (r.specialisation) {
+        stats.specialisationDistribution[r.specialisation] = (stats.specialisationDistribution[r.specialisation] || 0) + 1;
       }
     }
 
@@ -422,31 +388,28 @@ router.get('/dashboard', async (req: AuthenticatedRequest, res: Response) => {
 // GET all faculty members
 router.get('/faculty', async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const doc = await getDoc();
-    const sheet = doc.sheetsByTitle['Faculty_Master'];
-    const rows = await sheet.getRows();
-    const faculty = rows.map(r => ({
-      facultyId: r.get('Faculty_ID'),
-      id: r.get('Faculty_ID'),
-      facultyName: r.get('Faculty_Name'),
-      name: r.get('Faculty_Name'),
-      facultyEmail: r.get('Faculty_Email'),
-      email: r.get('Faculty_Email'),
-      contactNumber: r.get('Contact_Number'),
-      phone: r.get('Contact_Number'),
-      mobile: r.get('Contact_Number'),
-      specialisation: r.get('Specialisation'),
-      accountStatus: r.get('Account_Status'),
-      createdBy: r.get('Created_By'),
-      createdAt: r.get('Created_At')
-    }));
-    
-    // Add verification status from User_Accounts
-    const usersSheet = doc.sheetsByTitle['User_Accounts'];
-    const userRows = await usersSheet.getRows();
-    const result = faculty.map(fac => {
-      const u = userRows.find(ur => ur.get('Email').toLowerCase() === fac.email.toLowerCase());
-      return { ...fac, emailVerified: u ? u.get('Email_Verified') === 'TRUE' : false, userAccountStatus: u ? u.get('Account_Status') : 'unknown' };
+    const rows = await prisma.facultyMaster.findMany();
+    const userRows = await prisma.userAccount.findMany({ where: { role: 'faculty' } });
+
+    const result = rows.map(r => {
+      const u = userRows.find(ur => ur.email.toLowerCase() === r.facultyEmail.toLowerCase());
+      return {
+        facultyId: r.facultyId,
+        id: r.facultyId,
+        facultyName: r.facultyName,
+        name: r.facultyName,
+        facultyEmail: r.facultyEmail,
+        email: r.facultyEmail,
+        contactNumber: r.contactNumber,
+        phone: r.contactNumber,
+        mobile: r.contactNumber,
+        specialisation: r.specialisation,
+        accountStatus: r.accountStatus,
+        createdBy: r.createdBy,
+        createdAt: r.createdAt instanceof Date ? r.createdAt.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }) : r.createdAt,
+        emailVerified: u ? u.emailVerified : false,
+        userAccountStatus: u ? u.accountStatus : 'unknown'
+      };
     });
 
     res.json({ success: true, data: result });
@@ -459,20 +422,16 @@ router.get('/faculty', async (req: AuthenticatedRequest, res: Response) => {
 // GET all managers
 router.get('/managers', async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const doc = await getDoc();
-    const usersSheet = doc.sheetsByTitle['User_Accounts'];
-    const userRows = await usersSheet.getRows();
+    const userRows = await prisma.userAccount.findMany({ where: { role: 'manager' } });
     
-    const managers = userRows
-      .filter(r => r.get('Role') === 'manager')
-      .map(r => ({
-        id: r.get('User_ID'),
-        name: r.get('Display_Name'),
-        email: r.get('Email'),
-        accountStatus: r.get('Account_Status'),
-        emailVerified: r.get('Email_Verified') === 'TRUE',
-        createdAt: r.get('Created_At') || ''
-      }));
+    const managers = userRows.map(r => ({
+      id: r.userId,
+      name: r.displayName,
+      email: r.email,
+      accountStatus: r.accountStatus,
+      emailVerified: r.emailVerified,
+      createdAt: r.createdAt instanceof Date ? r.createdAt.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }) : r.createdAt
+    }));
 
     res.json({ success: true, data: managers });
   } catch (error: any) {
@@ -531,12 +490,8 @@ router.post('/faculty', async (req: AuthenticatedRequest, res: Response) => {
       return res.status(400).json({ success: false, message: 'Name, email, and contact number are required.' });
     }
 
-    const doc = await getDoc();
-    
-    // Check if user already exists
-    const usersSheet = doc.sheetsByTitle['User_Accounts'];
-    const userRows = await usersSheet.getRows();
-    const exists = userRows.some(r => r.get('Email')?.toLowerCase().trim() === email.toLowerCase().trim());
+    const emailClean = email.toLowerCase().trim();
+    const exists = await prisma.userAccount.findUnique({ where: { email: emailClean } });
     if (exists) {
       return res.status(400).json({ success: false, message: 'A user account with this email already exists.' });
     }
@@ -547,31 +502,28 @@ router.post('/faculty', async (req: AuthenticatedRequest, res: Response) => {
 
     // 1. Create User Account
     await createUserAccount({
-      userId: facultyId,
-      email: email,
-      passwordHash: passwordHash,
-      role: 'faculty',
-      displayName: name,
-      emailVerified: true,
-      accountStatus: 'active'
+      userId: facultyId, email: emailClean, passwordHash, role: 'faculty',
+      displayName: name, emailVerified: true, accountStatus: 'active'
     });
 
     // 2. Add to Faculty_Master
-    const facultySheet = doc.sheetsByTitle['Faculty_Master'];
-    await writeQueue.enqueue(() => facultySheet.addRow({
-      Faculty_ID: facultyId,
-      Faculty_Name: name,
-      Faculty_Email: email.toLowerCase().trim(),
-      Contact_Number: finalContact,
-      Specialisation: specialisation || 'General',
-      Account_Status: 'Active',
-      Created_By: req.user?.email || 'Admin',
-      Created_At: getISTTimestamp()
-    }), 'addFacultyMaster');
+    await prisma.facultyMaster.create({
+      data: {
+        facultyId, facultyName: name, facultyEmail: emailClean,
+        contactNumber: finalContact, specialisation: specialisation || 'General',
+        accountStatus: 'Active', createdBy: req.user?.email || 'Admin'
+      }
+    });
+
+    syncToSheet('Faculty_Master', {
+      Faculty_ID: facultyId, Faculty_Name: name, Faculty_Email: emailClean,
+      Contact_Number: finalContact, Specialisation: specialisation || 'General',
+      Account_Status: 'Active', Created_By: req.user?.email || 'Admin', Created_At: getISTTimestamp()
+    }, 'Faculty_ID', facultyId, false);
 
     // 3. Send setup email
     const baseUrl = getBaseUrl(req);
-    await sendFacultyAccountEmail(email, name, tempPassword, baseUrl);
+    await sendFacultyAccountEmail(emailClean, name, tempPassword, baseUrl);
 
     // 4. Log Audit Trail
     logAudit({
@@ -580,7 +532,7 @@ router.post('/faculty', async (req: AuthenticatedRequest, res: Response) => {
       userName: req.user?.name || 'Admin',
       userEmail: req.user?.email || 'N/A',
       actionType: 'ADMIN_ONBOARDED_FACULTY',
-      reasonComment: `Onboarded faculty member: ${name} (${email})`
+      reasonComment: `Onboarded faculty member: ${name} (${emailClean})`
     });
 
     res.status(201).json({
@@ -603,56 +555,49 @@ router.post('/faculty/allocate', async (req: AuthenticatedRequest, res: Response
       return res.status(400).json({ success: false, message: 'Student ID and Faculty ID are required.' });
     }
 
-    const doc = await getDoc();
-
     // 1. Verify student exists
-    const studentsSheet = doc.sheetsByTitle['Students'];
-    const studentRows = await studentsSheet.getRows();
-    const studentRow = studentRows.find(r => r.get('Student_ID') === studentId);
+    const studentRow = await prisma.student.findUnique({ where: { studentId } });
     if (!studentRow) {
       return res.status(404).json({ success: false, message: 'Student not found.' });
     }
 
     // 2. Verify faculty exists
-    const facultySheet = doc.sheetsByTitle['Faculty_Master'];
-    const facultyRows = await facultySheet.getRows();
-    const facultyRow = facultyRows.find(r => r.get('Faculty_ID') === facultyId);
+    const facultyRow = await prisma.facultyMaster.findUnique({ where: { facultyId } });
     if (!facultyRow) {
       return res.status(404).json({ success: false, message: 'Faculty member not found.' });
     }
 
-    const studentName = studentRow.get('Name');
-    const facultyName = facultyRow.get('Faculty_Name');
-
     // 3. Update student assigned faculty
-    studentRow.set('Assigned_Faculty_ID', facultyId);
-    studentRow.set('Updated_At', getISTTimestamp());
-    await writeQueue.enqueue(() => studentRow.save(), 'updateStudentFaculty');
+    await prisma.student.update({
+      where: { studentId },
+      data: { assignedFacultyId: facultyId, updatedAt: new Date() }
+    });
+
+    syncToSheet('Students', {
+      Assigned_Faculty_ID: facultyId, Updated_At: getISTTimestamp()
+    }, 'Student_ID', studentId, true);
 
     // 4. Log to Faculty_Allocation sheet
-    const allocationSheet = doc.sheetsByTitle['Faculty_Allocation'];
     const allocationId = crypto.randomUUID();
-    await writeQueue.enqueue(() => allocationSheet.addRow({
-      Allocation_ID: allocationId,
-      Faculty_ID: facultyId,
-      Student_ID: studentId,
-      Specialisation: studentRow.get('Specialisation') || 'General',
-      Allocation_Status: 'Approved',
-      Approved_By: req.user?.email || 'Admin',
-      Approved_At: getISTTimestamp(),
-      Created_At: getISTTimestamp()
-    }), 'addAllocationSheet');
+    await prisma.facultyAllocation.create({
+      data: {
+        allocationId, facultyId, studentId, specialisation: studentRow.specialisation || 'General',
+        allocationStatus: 'Approved', approvedBy: req.user?.email || 'Admin'
+      }
+    });
+
+    syncToSheet('Faculty_Allocation', {
+      Allocation_ID: allocationId, Faculty_ID: facultyId, Student_ID: studentId,
+      Specialisation: studentRow.specialisation || 'General', Allocation_Status: 'Approved',
+      Approved_By: req.user?.email || 'Admin', Approved_At: getISTTimestamp(), Created_At: getISTTimestamp()
+    }, 'Allocation_ID', allocationId, false);
 
     // Notify Faculty on Student Allotment
     try {
-      const facultyEmail = facultyRow.get('Faculty_Email');
       const { sendStudentAllotmentNotification } = await import('../services/email.service');
       sendStudentAllotmentNotification(
-        facultyEmail,
-        facultyName,
-        studentName,
-        studentRow.get('Roll_No'),
-        studentRow.get('Company') || 'N/A'
+        facultyRow.facultyEmail, facultyRow.facultyName, studentRow.name,
+        studentRow.rollNo, studentRow.company || 'N/A'
       ).catch(err => console.error('Error sending allotment email to faculty:', err));
     } catch (e) {
       console.error('Error triggering allotment email:', e);
@@ -665,12 +610,12 @@ router.post('/faculty/allocate', async (req: AuthenticatedRequest, res: Response
       userName: req.user?.name || 'Admin',
       userEmail: req.user?.email || 'N/A',
       actionType: 'ADMIN_ALLOCATED_FACULTY',
-      reasonComment: `Allocated student ${studentName} to reviewer ${facultyName}`
+      reasonComment: `Allocated student ${studentRow.name} to reviewer ${facultyRow.facultyName}`
     });
 
     res.json({
       success: true,
-      message: `Student [${studentName}] successfully allocated to [${facultyName}].`
+      message: `Student [${studentRow.name}] successfully allocated to [${facultyRow.facultyName}].`
     });
 
   } catch (error: any) {
@@ -682,22 +627,16 @@ router.post('/faculty/allocate', async (req: AuthenticatedRequest, res: Response
 // GET all system admins
 router.get('/admins', authorize('master_admin'), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const doc = await getDoc();
-    const sheet = doc.sheetsByTitle['User_Accounts'];
-    const rows = await sheet.getRows();
-    const admins = rows
-      .filter(r => r.get('Role') === 'admin' || r.get('Role') === 'master_admin')
-      .map(r => ({
-        userId: r.get('User_ID'),
-        id: r.get('User_ID'),
-        email: r.get('Email'),
-        role: r.get('Role'),
-        displayName: r.get('Display_Name'),
-        emailVerified: r.get('Email_Verified'),
-        accountStatus: r.get('Account_Status'),
-        lastLogin: r.get('Last_Login'),
-        createdAt: r.get('Created_At')
-      }));
+    const rows = await prisma.userAccount.findMany({
+      where: { role: { in: ['admin', 'master_admin'] } }
+    });
+    const admins = rows.map(r => ({
+      userId: r.userId, id: r.userId, email: r.email, role: r.role,
+      displayName: r.displayName, emailVerified: r.emailVerified,
+      accountStatus: r.accountStatus,
+      lastLogin: r.lastLogin instanceof Date ? r.lastLogin.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }) : r.lastLogin,
+      createdAt: r.createdAt instanceof Date ? r.createdAt.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }) : r.createdAt
+    }));
     res.json({ success: true, data: admins });
   } catch (error: any) {
     console.error('Error fetching administrators:', error);
@@ -719,10 +658,8 @@ router.post('/admins', authorize('master_admin'), async (req: AuthenticatedReque
       return res.status(400).json({ success: false, message: 'Invalid admin role selected. Must be admin or master_admin.' });
     }
 
-    const doc = await getDoc();
-    const sheet = doc.sheetsByTitle['User_Accounts'];
-    const rows = await sheet.getRows();
-    const exists = rows.some(r => r.get('Email')?.toLowerCase().trim() === email.toLowerCase().trim());
+    const emailClean = email.toLowerCase().trim();
+    const exists = await prisma.userAccount.findUnique({ where: { email: emailClean } });
     if (exists) {
       return res.status(400).json({ success: false, message: 'A user account with this email already exists.' });
     }
@@ -731,28 +668,19 @@ router.post('/admins', authorize('master_admin'), async (req: AuthenticatedReque
     const passwordHash = await hashPassword(password);
 
     await createUserAccount({
-      userId: adminId,
-      email: email,
-      passwordHash: passwordHash,
-      role: targetRole,
-      displayName: finalName,
-      emailVerified: true,
-      accountStatus: 'active'
+      userId: adminId, email: emailClean, passwordHash, role: targetRole,
+      displayName: finalName, emailVerified: true, accountStatus: 'active'
     });
 
     logAudit({
-      recordId: adminId,
-      userRole: 'master_admin',
-      userName: req.user?.name || 'Master Admin',
-      userEmail: req.user?.email || 'N/A',
-      actionType: 'ADMIN_CREATED_NEW_ADMIN',
-      reasonComment: `Created new admin account (${targetRole}): ${finalName} (${email})`
+      recordId: adminId, userRole: 'master_admin', userName: req.user?.name || 'Master Admin',
+      userEmail: req.user?.email || 'N/A', actionType: 'ADMIN_CREATED_NEW_ADMIN',
+      reasonComment: `Created new admin account (${targetRole}): ${finalName} (${emailClean})`
     });
 
-    // Send onboarding email to the new admin / master admin
     try {
       const baseUrl = getBaseUrl(req);
-      await sendAdminAccountEmail(email, finalName, password, targetRole, baseUrl);
+      await sendAdminAccountEmail(emailClean, finalName, password, targetRole, baseUrl);
     } catch (emailErr) {
       console.error('⚠️ Failed to send onboarding email to newly created administrator:', emailErr);
     }
@@ -778,27 +706,20 @@ router.delete('/admins/:id', authorize('master_admin'), async (req: Authenticate
       return res.status(400).json({ success: false, message: 'You cannot revoke your own administrator account.' });
     }
 
-    const doc = await getDoc();
-    const sheet = doc.sheetsByTitle['User_Accounts'];
-    const rows = await sheet.getRows();
-    const row = rows.find(r => r.get('User_ID') === targetAdminId);
-
+    const row = await prisma.userAccount.findUnique({ where: { userId: targetAdminId } });
     if (!row) {
       return res.status(404).json({ success: false, message: 'Admin account not found.' });
     }
 
-    const targetRole = row.get('Role');
-    if (targetRole !== 'admin' && targetRole !== 'master_admin') {
+    if (row.role !== 'admin' && row.role !== 'master_admin') {
       return res.status(400).json({ success: false, message: 'This user is not an administrator.' });
     }
 
-    const adminName = row.get('Display_Name');
-    const adminEmail = row.get('Email');
+    await prisma.userAccount.delete({ where: { userId: targetAdminId } });
+    syncDeleteToSheet('User_Accounts', 'User_ID', targetAdminId);
 
-    await writeQueue.enqueue(() => row.delete(), 'deleteAdminAccount');
-
-    // Clear user cache so sheets service reloads
-    const { clearUsersCache } = await import('../services/sheets.service');
+    // Clear user cache
+    const { clearUsersCache } = await import('../services/db.service');
     clearUsersCache();
 
     logAudit({
@@ -807,12 +728,12 @@ router.delete('/admins/:id', authorize('master_admin'), async (req: Authenticate
       userName: req.user?.name || 'Master Admin',
       userEmail: req.user?.email || 'N/A',
       actionType: 'ADMIN_REVOKED_ADMIN',
-      reasonComment: `Revoked ${targetRole === 'master_admin' ? 'Master Admin' : 'Admin'} privileges and deleted account for ${adminName} (${adminEmail})`
+      reasonComment: `Revoked ${row.role === 'master_admin' ? 'Master Admin' : 'Admin'} privileges and deleted account for ${row.displayName} (${row.email})`
     });
 
     res.json({
       success: true,
-      message: `Admin account [${adminName}] revoked successfully.`
+      message: `Admin account [${row.displayName}] revoked successfully.`
     });
 
   } catch (error: any) {

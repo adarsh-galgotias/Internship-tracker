@@ -3,16 +3,17 @@ import { AuthenticatedRequest, authenticate } from '../middleware/auth';
 import { authorize } from '../middleware/rbac';
 import { parseCSV, stringifyCSV } from '../utils/csvParser';
 import {
-  getDoc,
   getISTTimestamp,
   registerStudentAtomic,
   createUserAccount,
   addSpecialisation,
   getSpecialisations,
-  findUserByEmail
-} from '../services/sheets.service';
+  findUserByEmail,
+  prisma,
+  clearUsersCache
+} from '../services/db.service';
+import { syncToSheet } from '../services/sheets-sync.service';
 import { hashPassword } from '../services/auth.service';
-import { writeQueue } from '../utils/writeQueue';
 import crypto from 'crypto';
 
 const router = Router();
@@ -26,15 +27,11 @@ router.use(authorize('admin', 'master_admin'));
 // GET /api/csv/export/students
 router.get('/export/students', async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const doc = await getDoc();
-    const studentsSheet = doc.sheetsByTitle['Students'];
-    const managersSheet = doc.sheetsByTitle['Manager_Details'];
-    const hrSheet = doc.sheetsByTitle['HR_Details'];
-
-    const [students, managers, hrs] = await Promise.all([
-      studentsSheet.getRows(),
-      managersSheet.getRows(),
-      hrSheet.getRows()
+    const [students, managers, hrs, faculty] = await Promise.all([
+      prisma.student.findMany(),
+      prisma.managerDetail.findMany(),
+      prisma.hRDetail.findMany(),
+      prisma.facultyMaster.findMany()
     ]);
 
     const headers = [
@@ -48,48 +45,45 @@ router.get('/export/students', async (req: AuthenticatedRequest, res: Response) 
 
     const csvRows = [headers];
 
-    const facultySheet = doc.sheetsByTitle['Faculty_Master'];
-    const facultyRows = await facultySheet.getRows();
-
     for (const s of students) {
-      const studentId = s.get('Student_ID');
-      const mgr = managers.find(m => m.get('Student_ID') === studentId);
-      const hr = hrs.find(h => h.get('Student_ID') === studentId);
-      const facultyId = s.get('Assigned_Faculty_ID');
-      const fac = facultyRows.find(f => f.get('Faculty_ID') === facultyId);
+      const studentId = s.studentId;
+      const mgr = managers.find(m => m.studentId === studentId);
+      const hr = hrs.find(h => h.studentId === studentId);
+      const facultyId = s.assignedFacultyId;
+      const fac = faculty.find(f => f.facultyId === facultyId);
 
       csvRows.push([
         studentId || '',
-        s.get('Name') || '',
-        s.get('Roll_No') || '',
-        s.get('Email') || '',
-        s.get('Mobile') || '',
-        s.get('Program') || '',
-        s.get('Admission_Year') || '',
-        s.get('Section') || '',
-        s.get('Specialisation') || '',
-        s.get('Company') || '',
-        s.get('Designation') || '',
-        s.get('Offer_Letter_URL') || '',
-        s.get('Start_Date') || '',
-        s.get('End_Date') || '',
-        s.get('Reporting_Frequency') || '',
-        s.get('Source_Of_Internship') || '',
-        s.get('Registration_Status') || '',
+        s.name || '',
+        s.rollNo || '',
+        s.email || '',
+        s.mobile || '',
+        s.program || '',
+        s.admissionYear || '',
+        s.section || '',
+        s.specialisation || '',
+        s.company || '',
+        s.designation || '',
+        s.offerLetterUrl || '',
+        s.startDate || '',
+        s.endDate || '',
+        s.reportingFrequency || '',
+        s.sourceOfInternship || '',
+        s.registrationStatus || '',
         facultyId || '',
-        fac ? (fac.get('Faculty_Name') || '') : '',
-        fac ? (fac.get('Faculty_Email') || '') : '',
-        s.get('Submitted_After_Deadline') || '',
-        (s.get('Final_Sign_Off') === 'completed' || s.get('Final_Sign_Off') === 'Completed' || s.get('Final_Sign_Off') === 'Approved') ? 'Completed' : 'Pending',
-        mgr ? (mgr.get('Manager_Name') || '') : '',
-        mgr ? (mgr.get('Manager_Designation') || '') : '',
-        mgr ? (mgr.get('Manager_Email') || '') : '',
-        mgr ? (mgr.get('Manager_Phone') || '') : '',
-        hr ? (hr.get('HR_Name') || '') : '',
-        hr ? (hr.get('HR_Email') || '') : '',
-        hr ? (hr.get('HR_Phone') || '') : '',
-        s.get('Created_At') || '',
-        s.get('Updated_At') || ''
+        fac ? (fac.facultyName || '') : '',
+        fac ? (fac.facultyEmail || '') : '',
+        s.submittedAfterDeadline ? 'Yes' : 'No',
+        (s.finalSignOff === 'completed' || s.finalSignOff === 'Completed' || s.finalSignOff === 'Approved') ? 'Completed' : 'Pending',
+        mgr ? (mgr.managerName || '') : '',
+        mgr ? (mgr.managerDesignation || '') : '',
+        mgr ? (mgr.managerEmail || '') : '',
+        mgr ? (mgr.managerPhone || '') : '',
+        hr ? (hr.hrName || '') : '',
+        hr ? (hr.hrEmail || '') : '',
+        hr ? (hr.hrPhone || '') : '',
+        s.createdAt instanceof Date ? s.createdAt.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }) : s.createdAt,
+        s.updatedAt instanceof Date ? s.updatedAt.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }) : s.updatedAt
       ]);
     }
 
@@ -107,23 +101,21 @@ router.get('/export/students', async (req: AuthenticatedRequest, res: Response) 
 // GET /api/csv/export/faculty
 router.get('/export/faculty', async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const doc = await getDoc();
-    const sheet = doc.sheetsByTitle['Faculty_Master'];
-    const rows = await sheet.getRows();
+    const rows = await prisma.facultyMaster.findMany();
 
     const headers = ['Faculty_ID', 'Faculty_Name', 'Faculty_Email', 'Contact_Number', 'Specialisation', 'Account_Status', 'Created_By', 'Created_At'];
     const csvRows = [headers];
 
     for (const r of rows) {
       csvRows.push([
-        r.get('Faculty_ID') || '',
-        r.get('Faculty_Name') || '',
-        r.get('Faculty_Email') || '',
-        r.get('Contact_Number') || '',
-        r.get('Specialisation') || '',
-        r.get('Account_Status') || '',
-        r.get('Created_By') || '',
-        r.get('Created_At') || ''
+        r.facultyId || '',
+        r.facultyName || '',
+        r.facultyEmail || '',
+        r.contactNumber || '',
+        r.specialisation || '',
+        r.accountStatus || '',
+        r.createdBy || '',
+        r.createdAt instanceof Date ? r.createdAt.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }) : r.createdAt
       ]);
     }
 
@@ -141,17 +133,15 @@ router.get('/export/faculty', async (req: AuthenticatedRequest, res: Response) =
 // GET /api/csv/export/specialisations
 router.get('/export/specialisations', async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const doc = await getDoc();
-    const sheet = doc.sheetsByTitle['Specialisations'];
-    const rows = await sheet.getRows();
+    const rows = await prisma.specialisation.findMany();
 
     const headers = ['Name', 'Description'];
     const csvRows = [headers];
 
     for (const r of rows) {
       csvRows.push([
-        r.get('Name') || '',
-        r.get('Description') || ''
+        r.name || '',
+        r.description || ''
       ]);
     }
 
@@ -169,32 +159,26 @@ router.get('/export/specialisations', async (req: AuthenticatedRequest, res: Res
 // GET /api/csv/export/allocations
 router.get('/export/allocations', async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const doc = await getDoc();
-    const studentsSheet = doc.sheetsByTitle['Students'];
-    const facultySheet = doc.sheetsByTitle['Faculty_Master'];
-
-    const [students, faculty] = await Promise.all([
-      studentsSheet.getRows(),
-      facultySheet.getRows()
-    ]);
+    const students = await prisma.student.findMany();
+    const faculty = await prisma.facultyMaster.findMany();
 
     const headers = ['Student_ID', 'Student_Name', 'Roll_No', 'Student_Email', 'Specialisation', 'Assigned_Faculty_ID', 'Faculty_Name', 'Faculty_Email', 'Faculty Sign-off Status'];
     const csvRows = [headers];
 
     for (const s of students) {
-      const facultyId = s.get('Assigned_Faculty_ID') || '';
-      const fac = faculty.find(f => f.get('Faculty_ID') === facultyId);
+      const facultyId = s.assignedFacultyId || '';
+      const fac = faculty.find(f => f.facultyId === facultyId);
 
       csvRows.push([
-        s.get('Student_ID') || '',
-        s.get('Name') || '',
-        s.get('Roll_No') || '',
-        s.get('Email') || '',
-        s.get('Specialisation') || '',
+        s.studentId || '',
+        s.name || '',
+        s.rollNo || '',
+        s.email || '',
+        s.specialisation || '',
         facultyId,
-        fac ? (fac.get('Faculty_Name') || '') : '',
-        fac ? (fac.get('Faculty_Email') || '') : '',
-        (s.get('Final_Sign_Off') === 'completed' || s.get('Final_Sign_Off') === 'Completed' || s.get('Final_Sign_Off') === 'Approved') ? 'Completed' : 'Pending'
+        fac ? (fac.facultyName || '') : '',
+        fac ? (fac.facultyEmail || '') : '',
+        (s.finalSignOff === 'completed' || s.finalSignOff === 'Completed' || s.finalSignOff === 'Approved') ? 'Completed' : 'Pending'
       ]);
     }
 
@@ -347,8 +331,6 @@ router.post('/import/faculty', async (req: AuthenticatedRequest, res: Response) 
     const dataRows = parsed.slice(1);
     const colIndex = (name: string) => headers.indexOf(name.toLowerCase());
 
-    const doc = await getDoc();
-    const facultySheet = doc.sheetsByTitle['Faculty_Master'];
     const defaultHashed = await hashPassword('Faculty@123');
 
     let imported = 0;
@@ -380,7 +362,6 @@ router.post('/import/faculty', async (req: AuthenticatedRequest, res: Response) 
 
         const facultyId = 'FAC-' + crypto.randomUUID().substring(0, 8).toUpperCase();
         
-        // Use writeQueue for atomic row insertion
         await createUserAccount({
           userId: facultyId,
           email: email,
@@ -391,16 +372,18 @@ router.post('/import/faculty', async (req: AuthenticatedRequest, res: Response) 
           accountStatus: 'active'
         });
 
-        await writeQueue.enqueue(() => facultySheet.addRow({
-          Faculty_ID: facultyId,
-          Faculty_Name: name,
-          Faculty_Email: email.toLowerCase().trim(),
-          Contact_Number: contactNumber,
-          Specialisation: specialisation,
-          Account_Status: 'Active',
-          Created_By: req.user?.email || 'Admin',
-          Created_At: getISTTimestamp()
-        }), 'importFacultyRow');
+        await prisma.facultyMaster.create({
+          data: {
+            facultyId, facultyName: name, facultyEmail: email.toLowerCase().trim(),
+            contactNumber, specialisation, accountStatus: 'Active', createdBy: req.user?.email || 'Admin'
+          }
+        });
+
+        syncToSheet('Faculty_Master', {
+          Faculty_ID: facultyId, Faculty_Name: name, Faculty_Email: email.toLowerCase().trim(),
+          Contact_Number: contactNumber, Specialisation: specialisation, Account_Status: 'Active',
+          Created_By: req.user?.email || 'Admin', Created_At: getISTTimestamp()
+        }, 'Faculty_ID', facultyId, false);
 
         imported++;
       } catch (err: any) {
@@ -501,14 +484,9 @@ router.post('/import/allocations', async (req: AuthenticatedRequest, res: Respon
     const dataRows = parsed.slice(1);
     const colIndex = (name: string) => headers.indexOf(name.toLowerCase());
 
-    const doc = await getDoc();
-    const studentsSheet = doc.sheetsByTitle['Students'];
-    const facultySheet = doc.sheetsByTitle['Faculty_Master'];
-    const allocationSheet = doc.sheetsByTitle['Faculty_Allocation'];
-
     const [students, faculty] = await Promise.all([
-      studentsSheet.getRows(),
-      facultySheet.getRows()
+      prisma.student.findMany(),
+      prisma.facultyMaster.findMany()
     ]);
 
     let imported = 0;
@@ -528,14 +506,14 @@ router.post('/import/allocations', async (req: AuthenticatedRequest, res: Respon
         continue;
       }
 
-      const student = students.find(s => s.get('Roll_No')?.toLowerCase().trim() === studentRoll.toLowerCase().trim());
+      const student = students.find(s => s.rollNo?.toLowerCase().trim() === studentRoll.toLowerCase().trim());
       if (!student) {
         errors.push(`Row ${i + 2}: Student with Roll No "${studentRoll}" not found.`);
         skipped++;
         continue;
       }
 
-      const fac = faculty.find(f => f.get('Faculty_Email')?.toLowerCase().trim() === facultyEmail.toLowerCase().trim());
+      const fac = faculty.find(f => f.facultyEmail?.toLowerCase().trim() === facultyEmail.toLowerCase().trim());
       if (!fac) {
         errors.push(`Row ${i + 2}: Faculty with email "${facultyEmail}" not found.`);
         skipped++;
@@ -543,37 +521,43 @@ router.post('/import/allocations', async (req: AuthenticatedRequest, res: Respon
       }
 
       try {
-        const studentId = student.get('Student_ID');
-        const facultyId = fac.get('Faculty_ID');
+        const studentId = student.studentId;
+        const facultyId = fac.facultyId;
 
         // Update student assigned faculty
-        student.set('Assigned_Faculty_ID', facultyId);
-        student.set('Updated_At', getISTTimestamp());
-        await writeQueue.enqueue(() => student.save(), 'importAllocationStudentSave');
+        await prisma.student.update({
+          where: { studentId },
+          data: { assignedFacultyId: facultyId, updatedAt: new Date() }
+        });
+
+        syncToSheet('Students', {
+          Assigned_Faculty_ID: facultyId, Updated_At: getISTTimestamp()
+        }, 'Student_ID', studentId, true);
 
         // Log to allocation tab
-        await writeQueue.enqueue(() => allocationSheet.addRow({
-          Allocation_ID: crypto.randomUUID(),
-          Faculty_ID: facultyId,
-          Student_ID: studentId,
-          Specialisation: student.get('Specialisation') || 'General',
-          Allocation_Status: 'Approved',
-          Approved_By: req.user?.email || 'Admin',
-          Approved_At: getISTTimestamp(),
-          Created_At: getISTTimestamp()
-        }), 'importAllocationRowAdd');
+        const allocationId = crypto.randomUUID();
+        await prisma.facultyAllocation.create({
+          data: {
+            allocationId, facultyId, studentId, specialisation: student.specialisation || 'General',
+            allocationStatus: 'Approved', approvedBy: req.user?.email || 'Admin'
+          }
+        });
+
+        syncToSheet('Faculty_Allocation', {
+          Allocation_ID: allocationId, Faculty_ID: facultyId, Student_ID: studentId,
+          Specialisation: student.specialisation || 'General', Allocation_Status: 'Approved',
+          Approved_By: req.user?.email || 'Admin', Approved_At: getISTTimestamp(), Created_At: getISTTimestamp()
+        }, 'Allocation_ID', allocationId, false);
 
         // Notify Faculty on Student Allotment
         try {
-          const facultyName = fac.get('Faculty_Name');
-          const facultyEmail = fac.get('Faculty_Email');
           const { sendStudentAllotmentNotification } = await import('../services/email.service');
           sendStudentAllotmentNotification(
-            facultyEmail,
-            facultyName,
-            student.get('Name'),
-            student.get('Roll_No'),
-            student.get('Company') || 'N/A'
+            fac.facultyEmail,
+            fac.facultyName,
+            student.name,
+            student.rollNo,
+            student.company || 'N/A'
           ).catch(err => console.error('Error sending allotment email to faculty from CSV:', err));
         } catch (e) {
           console.error('Error triggering allotment email from CSV:', e);
@@ -587,7 +571,6 @@ router.post('/import/allocations', async (req: AuthenticatedRequest, res: Respon
     }
 
     // Invalidate student caches
-    const { clearUsersCache } = await import('../services/sheets.service');
     clearUsersCache(); // Invalidate all
 
     return res.json({

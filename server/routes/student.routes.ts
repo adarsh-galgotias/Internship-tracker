@@ -1,7 +1,6 @@
 import { Router, Response } from 'express';
 import crypto from 'crypto';
 import { AuthenticatedRequest, authenticate } from '../middleware/auth';
-import { writeQueue } from '../utils/writeQueue';
 import { authorize } from '../middleware/rbac';
 import {
   findStudentById,
@@ -9,12 +8,12 @@ import {
   findHRDetails,
   getVerificationStatus,
   getStudentReports,
-  updateStudentField,
-  getDoc,
   getISTTimestamp,
   clearUsersCache,
-  getFormSettings
-} from '../services/sheets.service';
+  getFormSettings,
+  prisma
+} from '../services/db.service';
+import { syncToSheet } from '../services/sheets-sync.service';
 import { logAudit } from '../services/audit.service';
 
 const router = Router();
@@ -23,7 +22,7 @@ const router = Router();
 router.use(authenticate);
 router.use(authorize('student'));
 
-// Get own profile (joined student + manager + HR + verification status)
+// Get own profile
 router.get('/profile', async (req: AuthenticatedRequest, res: Response) => {
   try {
     const studentId = req.user?.userId;
@@ -99,7 +98,7 @@ router.get('/reports', async (req: AuthenticatedRequest, res: Response) => {
 router.put('/resubmit', async (req: AuthenticatedRequest, res: Response) => {
   try {
     const studentId = req.user?.userId;
-    const { updatedFields } = req.body; // e.g. { company: "Google", designation: "Software Engineer Intern" }
+    const { updatedFields } = req.body;
     
     if (!studentId) {
       return res.status(400).json({ success: false, message: 'Invalid token payload.' });
@@ -115,7 +114,7 @@ router.put('/resubmit', async (req: AuthenticatedRequest, res: Response) => {
     }
 
     // 2. Ensure only allowed rejected fields are being resubmitted
-    const rejectedFields: string[] = verification.rejectedFields;
+    const rejectedFields: string[] = verification.rejectedFields || [];
     const updateKeys = Object.keys(updatedFields);
 
     for (const key of updateKeys) {
@@ -127,91 +126,85 @@ router.put('/resubmit', async (req: AuthenticatedRequest, res: Response) => {
       }
     }
 
-    // 3. Update the student sheet row
-    const doc = await getDoc();
-    const studentsSheet = doc.sheetsByTitle['Students'];
-    const studentRows = await studentsSheet.getRows();
-    const studentRow = studentRows.find(r => r.get('Student_ID') === studentId);
-
+    // 3. Fetch Student
+    const studentRow = await prisma.student.findUnique({ where: { studentId } });
     if (!studentRow) {
       return res.status(404).json({ success: false, message: 'Student profile not found.' });
     }
 
-    // Map frontend keys to spreadsheet column headers if they are different
-    // e.g. company -> Company, designation -> Designation, specialisation -> Specialisation
-    const fieldMapping: Record<string, string> = {
-      name: 'Name',
-      rollNo: 'Roll_No',
-      mobile: 'Mobile',
-      program: 'Program',
-      admissionYear: 'Admission_Year',
-      section: 'Section',
-      specialisation: 'Specialisation',
-      company: 'Company',
-      designation: 'Designation',
-      offerLetterUrl: 'Offer_Letter_URL',
-      startDate: 'Start_Date',
-      endDate: 'End_Date',
-      frequency: 'Reporting_Frequency',
+    // Prepare update data for Student table
+    const studentUpdateData: any = {
+      registrationStatus: 'Review_Pending',
+      updatedAt: new Date()
+    };
+    const studentSheetSyncData: any = {
+      Registration_Status: 'Review_Pending',
+      Updated_At: getISTTimestamp()
+    };
+
+    // Keep track of which fields map to sheet names
+    const sheetFieldMapping: Record<string, string> = {
+      name: 'Name', rollNo: 'Roll_No', mobile: 'Mobile', program: 'Program',
+      admissionYear: 'Admission_Year', section: 'Section', specialisation: 'Specialisation',
+      company: 'Company', designation: 'Designation', offerLetterUrl: 'Offer_Letter_URL',
+      startDate: 'Start_Date', endDate: 'End_Date', frequency: 'Reporting_Frequency',
       selfDeclaration: 'Self_Declaration'
     };
 
+    // DB field mapping for "frequency" to "reportingFrequency"
     for (const key of updateKeys) {
+      const val = updatedFields[key];
       if (key === 'selfDeclaration') {
-        const val = updatedFields[key];
         const isTrue = val === 'true' || val === true || val === 'TRUE';
-        studentRow.set('Self_Declaration', isTrue ? 'TRUE' : 'FALSE');
-      } else {
-        const sheetField = fieldMapping[key];
-        if (sheetField) {
-          studentRow.set(sheetField, updatedFields[key]);
-        }
+        studentUpdateData[key] = isTrue;
+        studentSheetSyncData['Self_Declaration'] = isTrue ? 'TRUE' : 'FALSE';
+      } else if (key === 'frequency') {
+        studentUpdateData['reportingFrequency'] = val;
+        studentSheetSyncData['Reporting_Frequency'] = val;
+      } else if (sheetFieldMapping[key]) {
+        studentUpdateData[key] = val;
+        studentSheetSyncData[sheetFieldMapping[key]] = val;
       }
     }
 
-    studentRow.set('Registration_Status', 'Review_Pending');
-    studentRow.set('Updated_At', getISTTimestamp());
-    await writeQueue.enqueue(() => studentRow.save(), 'studentResubmitSave');
+    // Update Student Table
+    await prisma.student.update({
+      where: { studentId },
+      data: studentUpdateData
+    });
+    syncToSheet('Students', studentSheetSyncData, 'Student_ID', studentId, true);
 
-    // Handle manager updates if any manager fields are updated
+    // Handle manager updates
     const managerKeys = ['managerName', 'managerDesignation', 'managerEmail', 'managerPhone'];
     const hasManagerUpdates = updateKeys.some(k => managerKeys.includes(k));
+    
     if (hasManagerUpdates) {
-      const managerSheet = doc.sheetsByTitle['Manager_Details'];
-      const managerRows = await managerSheet.getRows();
-      let managerRow = managerRows.find(r => r.get('Student_ID') === studentId);
-
-      const mName = updatedFields['managerName'] !== undefined ? updatedFields['managerName'] : (managerRow ? managerRow.get('Manager_Name') : '');
-      const mDesg = updatedFields['managerDesignation'] !== undefined ? updatedFields['managerDesignation'] : (managerRow ? managerRow.get('Manager_Designation') : '');
-      const mEmail = updatedFields['managerEmail'] !== undefined ? updatedFields['managerEmail'] : (managerRow ? managerRow.get('Manager_Email') : '');
-      const mPhone = updatedFields['managerPhone'] !== undefined ? updatedFields['managerPhone'] : (managerRow ? managerRow.get('Manager_Phone') : '');
-
+      const managerRow = await prisma.managerDetail.findUnique({ where: { studentId } });
+      const mName = updatedFields['managerName'] !== undefined ? updatedFields['managerName'] : (managerRow ? managerRow.managerName : '');
+      const mDesg = updatedFields['managerDesignation'] !== undefined ? updatedFields['managerDesignation'] : (managerRow ? managerRow.managerDesignation : '');
+      const mEmail = updatedFields['managerEmail'] !== undefined ? updatedFields['managerEmail'] : (managerRow ? managerRow.managerEmail : '');
+      const mPhone = updatedFields['managerPhone'] !== undefined ? updatedFields['managerPhone'] : (managerRow ? managerRow.managerPhone : '');
       const emailClean = mEmail ? mEmail.toLowerCase().trim() : '';
 
-      if (managerRow) {
-        if (updatedFields['managerName'] !== undefined) managerRow.set('Manager_Name', mName);
-        if (updatedFields['managerDesignation'] !== undefined) managerRow.set('Manager_Designation', mDesg);
-        if (updatedFields['managerEmail'] !== undefined) managerRow.set('Manager_Email', emailClean);
-        if (updatedFields['managerPhone'] !== undefined) managerRow.set('Manager_Phone', mPhone);
-        managerRow.set('Details_Provided', 'true');
-        managerRow.set('Updated_By', 'Student');
-        managerRow.set('Updated_At', getISTTimestamp());
-        await writeQueue.enqueue(() => managerRow.save(), 'studentResubmitUpdateManagerSave');
-      } else {
-        await writeQueue.enqueue(() => managerSheet.addRow({
-          Student_ID: studentId,
-          Manager_Name: mName,
-          Manager_Designation: mDesg,
-          Manager_Email: emailClean,
-          Manager_Phone: mPhone,
-          Details_Provided: 'true',
-          Updated_By: 'Student',
-          Updated_At: getISTTimestamp()
-        }), 'studentResubmitAddManagerRow');
-      }
+      await prisma.managerDetail.upsert({
+        where: { studentId },
+        update: {
+          managerName: mName, managerDesignation: mDesg, managerEmail: emailClean,
+          managerPhone: mPhone, detailsProvided: true, updatedBy: 'Student', updatedAt: new Date()
+        },
+        create: {
+          studentId, managerName: mName, managerDesignation: mDesg, managerEmail: emailClean,
+          managerPhone: mPhone, detailsProvided: true, updatedBy: 'Student'
+        }
+      });
+      syncToSheet('Manager_Details', {
+        Student_ID: studentId, Manager_Name: mName, Manager_Designation: mDesg,
+        Manager_Email: emailClean, Manager_Phone: mPhone, Details_Provided: 'TRUE',
+        Updated_By: 'Student', Updated_At: getISTTimestamp()
+      }, 'Student_ID', studentId, !!managerRow);
 
-      if (studentRow.get('Source_Of_Internship') === 'Campus Placement' && emailClean) {
-        const { findUserByEmail, createUserAccount, storePasswordResetToken } = await import('../services/sheets.service');
+      if (studentRow.sourceOfInternship === 'Campus Placement' && emailClean) {
+        const { findUserByEmail, createUserAccount, storePasswordResetToken } = await import('../services/db.service');
         const { hashPassword, generateResetToken } = await import('../services/auth.service');
         const { sendManagerSetupEmail, getBaseUrl } = await import('../services/email.service');
 
@@ -221,56 +214,43 @@ router.put('/resubmit', async (req: AuthenticatedRequest, res: Response) => {
           const placeholderPassword = Math.random().toString(36).slice(-8);
           const hashed = await hashPassword(placeholderPassword);
           await createUserAccount({
-            userId: mUserId,
-            email: emailClean,
-            passwordHash: hashed,
-            role: 'manager',
-            displayName: mName || 'Reporting Manager',
-            emailVerified: false,
-            accountStatus: 'active'
+            userId: mUserId, email: emailClean, passwordHash: hashed, role: 'manager',
+            displayName: mName || 'Reporting Manager', emailVerified: false, accountStatus: 'active'
           });
 
           const token = generateResetToken();
           await storePasswordResetToken(token, mUserId, emailClean);
-
           const baseUrl = getBaseUrl(req);
-          sendManagerSetupEmail(emailClean, mName || 'Reporting Manager', studentRow.get('Name'), token, baseUrl)
+          sendManagerSetupEmail(emailClean, mName || 'Reporting Manager', studentRow.name, token, baseUrl)
             .catch(err => console.error('Failed to send manager setup email:', err));
         }
       }
     }
 
-    // 4. Update Verification_Status record to Review_Pending
-    const verSheet = doc.sheetsByTitle['Verification_Status'];
-    const verRows = await verSheet.getRows();
-    const verRow = verRows.find(r => r.get('Student_ID') === studentId);
+    // 4. Update Verification_Status
+    const verRow = await prisma.verificationStatus.findUnique({ where: { studentId } });
     if (verRow) {
-      verRow.set('Status', 'Review_Pending');
-      verRow.set('Rejected_Fields', '');
-      verRow.set('Resubmitted_At', getISTTimestamp());
-      await writeQueue.enqueue(() => verRow.save(), 'studentResubmitVerificationStatusSave');
+      await prisma.verificationStatus.update({
+        where: { studentId },
+        data: { status: 'Review_Pending', rejectedFields: '[]', resubmittedAt: new Date() }
+      });
+      syncToSheet('Verification_Status', {
+        Status: 'Review_Pending', Rejected_Fields: '[]', Resubmitted_At: getISTTimestamp()
+      }, 'Student_ID', studentId, true);
     }
 
-    // 5. Clear cache to fix staleness on dashboard
+    // 5. Clear cache
     clearUsersCache();
 
     // Notify assigned Faculty
     try {
-      const facultyId = studentRow.get('Assigned_Faculty_ID');
+      const facultyId = studentRow.assignedFacultyId;
       if (facultyId) {
-        const usersSheet = doc.sheetsByTitle['User_Accounts'];
-        const usersRows = await usersSheet.getRows();
-        const facultyRow = usersRows.find(r => r.get('User_ID') === facultyId);
+        const facultyRow = await prisma.userAccount.findUnique({ where: { userId: facultyId } });
         if (facultyRow) {
-          const facultyEmail = facultyRow.get('Email');
-          const facultyName = facultyRow.get('Display_Name');
           const { sendStudentProfileUpdateNotification, getBaseUrl } = await import('../services/email.service');
           sendStudentProfileUpdateNotification(
-            facultyEmail,
-            facultyName,
-            studentRow.get('Name'),
-            studentRow.get('Roll_No'),
-            getBaseUrl(req)
+            facultyRow.email, facultyRow.displayName, studentRow.name, studentRow.rollNo, getBaseUrl(req)
           ).catch(err => console.error('Error sending profile update email:', err));
         }
       }
@@ -360,76 +340,60 @@ router.post('/manager', async (req: AuthenticatedRequest, res: Response) => {
       return res.status(400).json({ success: false, message: 'All manager fields are required.' });
     }
 
-    const doc = await getDoc();
-
-    // 1. Update Manager_Details sheet
-    const managerSheet = doc.sheetsByTitle['Manager_Details'];
-    const managerRows = await managerSheet.getRows();
-    let managerRow = managerRows.find(r => r.get('Student_ID') === studentId);
-
     const emailClean = managerEmail.toLowerCase().trim();
 
-    if (managerRow) {
-      managerRow.set('Manager_Name', managerName);
-      managerRow.set('Manager_Designation', managerDesignation);
-      managerRow.set('Manager_Email', emailClean);
-      managerRow.set('Manager_Phone', managerPhone);
-      managerRow.set('Details_Provided', 'true');
-      managerRow.set('Updated_By', 'Student');
-      managerRow.set('Updated_At', getISTTimestamp());
-      await writeQueue.enqueue(() => managerRow.save(), 'studentUpdateManagerSave');
-    } else {
-      await writeQueue.enqueue(() => managerSheet.addRow({
-        Student_ID: studentId,
-        Manager_Name: managerName,
-        Manager_Designation: managerDesignation,
-        Manager_Email: emailClean,
-        Manager_Phone: managerPhone,
-        Details_Provided: 'true',
-        Updated_By: 'Student',
-        Updated_At: getISTTimestamp()
-      }), 'studentAddManagerRow');
-    }
+    // 1. Update Manager_Details table
+    const managerRow = await prisma.managerDetail.findUnique({ where: { studentId } });
+    await prisma.managerDetail.upsert({
+      where: { studentId },
+      update: {
+        managerName, managerDesignation, managerEmail: emailClean,
+        managerPhone, detailsProvided: true, updatedBy: 'Student', updatedAt: new Date()
+      },
+      create: {
+        studentId, managerName, managerDesignation, managerEmail: emailClean,
+        managerPhone, detailsProvided: true, updatedBy: 'Student'
+      }
+    });
+    
+    syncToSheet('Manager_Details', {
+      Student_ID: studentId, Manager_Name: managerName, Manager_Designation: managerDesignation,
+      Manager_Email: emailClean, Manager_Phone: managerPhone, Details_Provided: 'TRUE',
+      Updated_By: 'Student', Updated_At: getISTTimestamp()
+    }, 'Student_ID', studentId, !!managerRow);
 
-    // 2. Fetch student details to get the Name
-    const studentsSheet = doc.sheetsByTitle['Students'];
-    const studentRows = await studentsSheet.getRows();
-    const studentRow = studentRows.find(r => r.get('Student_ID') === studentId);
+    // 2. Fetch student details to get the Name and update its timestamp
+    const studentRow = await prisma.student.findUnique({ where: { studentId } });
     if (studentRow) {
-      studentRow.set('Updated_At', getISTTimestamp());
-      await writeQueue.enqueue(() => studentRow.save(), 'studentUpdateUpdatedAtSave');
+      await prisma.student.update({ where: { studentId }, data: { updatedAt: new Date() } });
+      syncToSheet('Students', { Updated_At: getISTTimestamp() }, 'Student_ID', studentId, true);
     }
 
     // 3. Create Manager User Account if it does not exist
-    const { findUserByEmail, createUserAccount, storePasswordResetToken } = await import('../services/sheets.service');
+    const { findUserByEmail, createUserAccount, storePasswordResetToken } = await import('../services/db.service');
     const { hashPassword, generateResetToken } = await import('../services/auth.service');
     const { sendManagerSetupEmail, getBaseUrl } = await import('../services/email.service');
 
-    const isSelfSourced = studentRow?.get('Source_Of_Internship') === 'Self Sourced';
+    const isSelfSourced = studentRow?.sourceOfInternship === 'Self Sourced';
     const existingMgr = await findUserByEmail(emailClean);
     if (!existingMgr && !isSelfSourced) {
       const managerId = crypto.randomUUID();
       const placeholderHash = await hashPassword(crypto.randomBytes(16).toString('hex'));
 
       await createUserAccount({
-        userId: managerId,
-        email: emailClean,
-        passwordHash: placeholderHash,
-        role: 'manager',
-        displayName: managerName,
-        emailVerified: true,
-        accountStatus: 'pending_verification'
+        userId: managerId, email: emailClean, passwordHash: placeholderHash,
+        role: 'manager', displayName: managerName, emailVerified: true, accountStatus: 'pending_verification'
       });
 
       const managerToken = generateResetToken();
       await storePasswordResetToken(managerToken, managerId, emailClean);
       
-      const studentName = studentRow?.get('Name') || req.user?.name || 'Student';
+      const studentName = studentRow?.name || req.user?.name || 'Student';
       const baseUrl = getBaseUrl(req);
       await sendManagerSetupEmail(emailClean, managerName, studentName, managerToken, baseUrl);
     }
 
-    // 4. Clear cache to fix staleness on dashboard
+    // 4. Clear cache
     clearUsersCache();
 
     // 5. Log audit
@@ -467,18 +431,13 @@ router.post('/final-report', async (req: AuthenticatedRequest, res: Response) =>
     if (!studentId) return res.status(401).json({ success: false, message: 'Unauthorized' });
     if (!fileUrl) return res.status(400).json({ success: false, message: 'File URL is required.' });
 
-    const doc = await getDoc();
-    const studentsSheet = doc.sheetsByTitle['Students'];
-    const studentRows = await studentsSheet.getRows();
-    const studentRow = studentRows.find(r => r.get('Student_ID') === studentId);
+    const studentRow = await prisma.student.findUnique({ where: { studentId } });
     if (!studentRow) return res.status(404).json({ success: false, message: 'Student not found.' });
 
-    const facultyId = studentRow.get('Assigned_Faculty_ID');
+    const facultyId = studentRow.assignedFacultyId;
     if (!facultyId) return res.status(400).json({ success: false, message: 'Faculty not assigned yet.' });
 
-    const evalsSheet = doc.sheetsByTitle['Final_Evaluations'];
-    const evalsRows = await evalsSheet.getRows();
-    const studentEvals = evalsRows.filter(r => r.get('Student_ID') === studentId);
+    const studentEvals = await prisma.finalEvaluation.findMany({ where: { studentId } });
     const attemptNumber = studentEvals.length + 1;
 
     if (attemptNumber > 3) {
@@ -488,36 +447,27 @@ router.post('/final-report', async (req: AuthenticatedRequest, res: Response) =>
     const { randomUUID } = await import('crypto');
     const evaluationId = randomUUID();
     
-    await writeQueue.enqueue(() => evalsSheet.addRow({
-      Evaluation_ID: evaluationId,
-      Student_ID: studentId,
-      Faculty_ID: facultyId,
-      File_URL: fileUrl,
-      Attempt_Number: attemptNumber,
-      Status: 'Pending',
-      Marks: '',
-      Feedback: '',
-      Submitted_At: getISTTimestamp(),
-      Reviewed_At: ''
-    }), 'studentSubmitFinalReport');
+    await prisma.finalEvaluation.create({
+      data: {
+        evaluationId, studentId, facultyId, fileUrl, attemptNumber, status: 'Pending',
+        marks: '', feedback: ''
+      }
+    });
+
+    syncToSheet('Final_Evaluations', {
+      Evaluation_ID: evaluationId, Student_ID: studentId, Faculty_ID: facultyId,
+      File_URL: fileUrl, Attempt_Number: attemptNumber, Status: 'Pending',
+      Marks: '', Feedback: '', Submitted_At: getISTTimestamp(), Reviewed_At: ''
+    }, 'Evaluation_ID', evaluationId, false);
 
     // Notify assigned Faculty
     try {
       if (facultyId) {
-        const usersSheet = doc.sheetsByTitle['User_Accounts'];
-        const usersRows = await usersSheet.getRows();
-        const facultyRow = usersRows.find(r => r.get('User_ID') === facultyId);
+        const facultyRow = await prisma.userAccount.findUnique({ where: { userId: facultyId } });
         if (facultyRow) {
-          const facultyEmail = facultyRow.get('Email');
-          const facultyName = facultyRow.get('Display_Name');
           const { sendStudentFinalReportNotification, getBaseUrl } = await import('../services/email.service');
           sendStudentFinalReportNotification(
-            facultyEmail,
-            facultyName,
-            studentRow.get('Name'),
-            studentRow.get('Roll_No'),
-            attemptNumber,
-            getBaseUrl(req)
+            facultyRow.email, facultyRow.displayName, studentRow.name, studentRow.rollNo, attemptNumber, getBaseUrl(req)
           ).catch(err => console.error('Error sending final report email:', err));
         }
       }
@@ -528,8 +478,8 @@ router.post('/final-report', async (req: AuthenticatedRequest, res: Response) =>
     logAudit({
       recordId: studentId,
       userRole: 'student',
-      userName: studentRow.get('Name'),
-      userEmail: studentRow.get('Email'),
+      userName: studentRow.name,
+      userEmail: studentRow.email,
       actionType: 'FINAL_REPORT_SUBMITTED',
       reasonComment: `Submitted final report attempt ${attemptNumber}`
     });

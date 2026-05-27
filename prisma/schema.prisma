@@ -1,0 +1,318 @@
+// Prisma Schema — Internship Tracker (Supabase PostgreSQL)
+// All table & column names use snake_case to match Google Sheets column conventions.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── USER ACCOUNTS ────────────────────────────────────────────────────────────
+
+model UserAccount {
+  @@map("user_accounts")
+
+  userId        String   @id @map("user_id")
+  email         String   @unique @map("email")
+  passwordHash  String   @map("password_hash")
+  role          String   @map("role")        // student | faculty | manager | admin | master_admin
+  displayName   String   @map("display_name")
+  emailVerified Boolean  @default(false) @map("email_verified")
+  accountStatus String   @default("pending_verification") @map("account_status")
+  lastLogin     DateTime? @map("last_login")
+  createdAt     DateTime @default(now()) @map("created_at")
+}
+
+// ─── STUDENTS ─────────────────────────────────────────────────────────────────
+
+model Student {
+  @@map("students")
+
+  studentId           String   @id @map("student_id")
+  name                String   @map("name")
+  rollNo              String   @unique @map("roll_no")
+  email               String   @unique @map("email")
+  mobile              String   @map("mobile")
+  program             String   @map("program")
+  admissionYear       String   @map("admission_year")
+  section             String   @map("section")
+  specialisation      String   @map("specialisation")
+  company             String   @map("company")
+  designation         String   @map("designation")
+  sourceOfInternship  String   @default("") @map("source_of_internship")
+  offerLetterUrl      String   @default("") @map("offer_letter_url")
+  startDate           String   @map("start_date")
+  endDate             String   @map("end_date")
+  reportingFrequency  String   @map("reporting_frequency")
+  registrationStatus  String   @default("Review_Pending") @map("registration_status")
+  assignedFacultyId   String   @default("") @map("assigned_faculty_id")
+  submittedAfterDeadline Boolean @default(false) @map("submitted_after_deadline")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @default(now()) @updatedAt @map("updated_at")
+  finalSignOff        String   @default("pending") @map("final_sign_off")
+  selfDeclaration     Boolean  @default(false) @map("self_declaration")
+
+  managerDetails      ManagerDetail?
+  hrDetails           HRDetail?
+  verificationStatus  VerificationStatus?
+  facultyAllocations  FacultyAllocation[]
+  taskLogs            CoreTaskLog[]
+  reviews             PerformanceReview[]
+  fieldEdits          FieldEditHistory[]
+  finalEvaluations    FinalEvaluation[]
+}
+
+// ─── MANAGER DETAILS ──────────────────────────────────────────────────────────
+
+model ManagerDetail {
+  @@map("manager_details")
+
+  id                  Int      @id @default(autoincrement())
+  studentId           String   @unique @map("student_id")
+  managerName         String   @default("") @map("manager_name")
+  managerDesignation  String   @default("") @map("manager_designation")
+  managerEmail        String   @default("") @map("manager_email")
+  managerPhone        String   @default("") @map("manager_phone")
+  detailsProvided     Boolean  @default(false) @map("details_provided")
+  updatedBy           String   @default("Student") @map("updated_by")
+  updatedAt           DateTime @default(now()) @updatedAt @map("updated_at")
+
+  student             Student  @relation(fields: [studentId], references: [studentId])
+}
+
+// ─── HR DETAILS ───────────────────────────────────────────────────────────────
+
+model HRDetail {
+  @@map("hr_details")
+
+  id          Int      @id @default(autoincrement())
+  studentId   String   @unique @map("student_id")
+  hrName      String   @default("") @map("hr_name")
+  hrEmail     String   @default("") @map("hr_email")
+  hrPhone     String   @default("") @map("hr_phone")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  student     Student  @relation(fields: [studentId], references: [studentId])
+}
+
+// ─── FACULTY MASTER ───────────────────────────────────────────────────────────
+
+model FacultyMaster {
+  @@map("faculty_master")
+
+  facultyId       String   @id @map("faculty_id")
+  facultyName     String   @map("faculty_name")
+  facultyEmail    String   @unique @map("faculty_email")
+  contactNumber   String   @default("") @map("contact_number")
+  specialisation  String   @default("") @map("specialisation")
+  accountStatus   String   @default("active") @map("account_status")
+  createdBy       String   @default("") @map("created_by")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  allocations     FacultyAllocation[]
+}
+
+// ─── FACULTY ALLOCATION ───────────────────────────────────────────────────────
+
+model FacultyAllocation {
+  @@map("faculty_allocation")
+
+  allocationId     String   @id @map("allocation_id")
+  facultyId        String   @map("faculty_id")
+  studentId        String   @map("student_id")
+  specialisation   String   @default("") @map("specialisation")
+  allocationStatus String   @default("Active") @map("allocation_status")
+  approvedBy       String   @default("") @map("approved_by")
+  approvedAt       DateTime? @map("approved_at")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  faculty          FacultyMaster @relation(fields: [facultyId], references: [facultyId])
+  student          Student       @relation(fields: [studentId], references: [studentId])
+}
+
+// ─── VERIFICATION STATUS ──────────────────────────────────────────────────────
+
+model VerificationStatus {
+  @@map("verification_status")
+
+  verificationId    String   @id @map("verification_id")
+  studentId         String   @unique @map("student_id")
+  facultyId         String   @default("") @map("faculty_id")
+  status            String   @default("Review_Pending") @map("status")
+  rejectedFields    String   @default("[]") @map("rejected_fields") // JSON array as string
+  rejectionComments String   @default("") @map("rejection_comments")
+  reviewedAt        DateTime? @map("reviewed_at")
+  resubmittedAt     DateTime? @map("resubmitted_at")
+
+  student           Student  @relation(fields: [studentId], references: [studentId])
+}
+
+// ─── FIELD EDIT HISTORY ───────────────────────────────────────────────────────
+
+model FieldEditHistory {
+  @@map("field_edit_history")
+
+  editId        String   @id @map("edit_id")
+  studentId     String   @map("student_id")
+  fieldName     String   @map("field_name")
+  originalValue String   @default("") @map("original_value")
+  newValue      String   @default("") @map("new_value")
+  editedByRole  String   @default("") @map("edited_by_role")
+  editedByName  String   @default("") @map("edited_by_name")
+  editedById    String   @default("") @map("edited_by_id")
+  editedAt      DateTime @default(now()) @map("edited_at")
+
+  student       Student  @relation(fields: [studentId], references: [studentId])
+}
+
+// ─── CORE TASK LOG ────────────────────────────────────────────────────────────
+
+model CoreTaskLog {
+  @@map("core_task_log")
+
+  logId         String   @id @map("log_id")
+  studentId     String   @map("student_id")
+  reportNumber  Int      @map("report_number")
+  dateRange     String   @default("") @map("date_range")
+  taskDetails   String   @default("") @map("task_details")
+  managerName   String   @default("") @map("manager_name")
+  managerEmail  String   @default("") @map("manager_email")
+  companyName   String   @default("") @map("company_name")
+  submittedAt   DateTime @default(now()) @map("submitted_at")
+
+  student       Student  @relation(fields: [studentId], references: [studentId])
+}
+
+// ─── PERFORMANCE REVIEW ───────────────────────────────────────────────────────
+
+model PerformanceReview {
+  @@map("performance_review")
+
+  reviewId              String   @id @map("review_id")
+  studentId             String   @map("student_id")
+  reportNumber          Int      @map("report_number")
+  dateRange             String   @default("") @map("date_range")
+  reviewDetails         String   @default("") @map("review_details")
+  q1OverallPerformance  Int      @default(0) @map("q1_overall_performance")
+  q2LikelyToHire        Int      @default(0) @map("q2_likely_to_hire")
+  q3AreasOfImprovement  String   @default("") @map("q3_areas_of_improvement")
+  managerName           String   @default("") @map("manager_name")
+  managerEmail          String   @default("") @map("manager_email")
+  submittedAt           DateTime @default(now()) @map("submitted_at")
+
+  student               Student  @relation(fields: [studentId], references: [studentId])
+}
+
+// ─── FINAL EVALUATIONS ───────────────────────────────────────────────────────
+
+model FinalEvaluation {
+  @@map("final_evaluations")
+
+  evaluationId  String   @id @map("evaluation_id")
+  studentId     String   @map("student_id")
+  facultyId     String   @default("") @map("faculty_id")
+  fileUrl       String   @default("") @map("file_url")
+  attemptNumber Int      @default(1) @map("attempt_number")
+  status        String   @default("Submitted") @map("status")
+  marks         String   @default("") @map("marks")
+  feedback      String   @default("") @map("feedback")
+  submittedAt   DateTime @default(now()) @map("submitted_at")
+  reviewedAt    DateTime? @map("reviewed_at")
+
+  student       Student  @relation(fields: [studentId], references: [studentId])
+}
+
+// ─── FORM SETTINGS ────────────────────────────────────────────────────────────
+
+model FormSetting {
+  @@map("form_settings")
+
+  settingKey    String   @id @map("setting_key")
+  settingValue  String   @default("") @map("setting_value")
+  lastUpdatedBy String   @default("System") @map("last_updated_by")
+  lastUpdatedAt DateTime @default(now()) @updatedAt @map("last_updated_at")
+}
+
+// ─── SPECIALISATIONS ──────────────────────────────────────────────────────────
+
+model Specialisation {
+  @@map("specialisations")
+
+  id          Int      @id @default(autoincrement())
+  name        String   @unique @map("name")
+  description String   @default("") @map("description")
+  createdAt   DateTime @default(now()) @map("created_at")
+}
+
+// ─── EMAIL VERIFICATION ───────────────────────────────────────────────────────
+
+model EmailVerification {
+  @@map("email_verification")
+
+  token     String   @id @map("token")
+  userId    String   @map("user_id")
+  email     String   @map("email")
+  expiresAt DateTime @map("expires_at")
+  used      Boolean  @default(false) @map("used")
+  createdAt DateTime @default(now()) @map("created_at")
+}
+
+// ─── PASSWORD RESET ───────────────────────────────────────────────────────────
+
+model PasswordReset {
+  @@map("password_reset")
+
+  token     String   @id @map("token")
+  userId    String   @map("user_id")
+  email     String   @map("email")
+  expiresAt DateTime @map("expires_at")
+  used      Boolean  @default(false) @map("used")
+  createdAt DateTime @default(now()) @map("created_at")
+}
+
+// ─── AUDIT LOGS ───────────────────────────────────────────────────────────────
+
+model AuditLog {
+  @@map("audit_logs")
+
+  logId          String   @id @map("log_id")
+  recordId       String   @default("N/A") @map("record_id")
+  userRole       String   @default("N/A") @map("user_role")
+  userName       String   @default("N/A") @map("user_name")
+  userEmail      String   @default("N/A") @map("user_email")
+  actionType     String   @map("action_type")
+  fieldChanged   String   @default("N/A") @map("field_changed")
+  previousValue  String   @default("N/A") @map("previous_value")
+  newValue       String   @default("N/A") @map("new_value")
+  reasonComment  String   @default("N/A") @map("reason_comment")
+  ipAddress      String   @default("N/A") @map("ip_address")
+  userAgent      String   @default("N/A") @map("user_agent")
+  timestamp      DateTime @default(now()) @map("timestamp")
+}
+
+// ─── SYSTEM CONFIG ────────────────────────────────────────────────────────────
+
+model SystemConfig {
+  @@map("system_config")
+
+  configKey    String   @id @map("config_key")
+  configValue  String   @default("") @map("config_value")
+  description  String   @default("") @map("description")
+}
+
+// ─── EMAIL QUEUE ──────────────────────────────────────────────────────────────
+
+model EmailQueue {
+  @@map("email_queue")
+
+  queueId      String   @id @map("queue_id")
+  to           String   @map("to")
+  subject      String   @map("subject")
+  body         String   @map("body")
+  status       String   @default("Pending") @map("status")
+  errorMessage String   @default("") @map("error_message")
+  createdAt    DateTime @default(now()) @map("created_at")
+  processedAt  DateTime? @map("processed_at")
+}
