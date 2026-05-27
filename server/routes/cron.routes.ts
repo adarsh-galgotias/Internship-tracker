@@ -95,26 +95,46 @@ router.get('/sync-email-queue', async (req: Request, res: Response) => {
     // Find emails in Prisma that are currently Pending
     const pendingEmails = await prisma.emailQueue.findMany({ where: { status: 'Pending' } });
 
+    const debugInfo: any[] = [];
+
     let syncedCount = 0;
     for (const pendingEmail of pendingEmails) {
-      const sheetRow = rows.find(r => (r.get('ID') || r.get('Queue_ID')) === pendingEmail.queueId);
+      const sheetRow = rows.find(r => {
+        const idVal = r.get('ID') || r.get('Queue_ID');
+        return idVal && String(idVal).trim() === pendingEmail.queueId;
+      });
       
-      if (sheetRow && sheetRow.get('Status') === 'Sent') {
+      const rowStatus = sheetRow ? sheetRow.get('Status') : null;
+      debugInfo.push({
+        queueId: pendingEmail.queueId,
+        foundInSheet: !!sheetRow,
+        rowStatus
+      });
+      
+      if (sheetRow && String(rowStatus).trim() === 'Sent') {
         const processedAtStr = sheetRow.get('Processed_At');
         const processedAt = processedAtStr ? new Date(processedAtStr) : new Date();
-        
+
         await prisma.emailQueue.update({
           where: { queueId: pendingEmail.queueId },
           data: {
             status: 'Sent',
-            processedAt: isNaN(processedAt.getTime()) ? new Date() : processedAt
+            processedAt,
           }
         });
         syncedCount++;
       }
     }
 
-    return res.json({ success: true, message: `Synced ${syncedCount} emails from Google Sheets to database.` });
+    return res.json({ 
+      success: true, 
+      message: `Synced ${syncedCount} emails from Google Sheets to database.`,
+      debug: {
+        pendingEmailsInDB: pendingEmails.length,
+        totalSheetRows: rows.length,
+        details: debugInfo
+      }
+    });
   } catch (error) {
     console.error('Error syncing email queue:', error);
     return res.status(500).json({ success: false, message: 'Email queue sync failed.' });
