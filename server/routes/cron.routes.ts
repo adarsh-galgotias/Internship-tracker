@@ -97,7 +97,7 @@ router.get('/sync-email-queue', async (req: Request, res: Response) => {
 
     let syncedCount = 0;
     for (const pendingEmail of pendingEmails) {
-      const sheetRow = rows.find(r => r.get('Queue_ID') === pendingEmail.queueId);
+      const sheetRow = rows.find(r => (r.get('ID') || r.get('Queue_ID')) === pendingEmail.queueId);
       
       if (sheetRow && sheetRow.get('Status') === 'Sent') {
         const processedAtStr = sheetRow.get('Processed_At');
