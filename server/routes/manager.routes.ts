@@ -5,7 +5,8 @@ import {
   getDoc,
   getISTTimestamp,
   findStudentById,
-  getVerificationStatus
+  getVerificationStatus,
+  prisma
 } from '../services/db.service';
 import { logAudit } from '../services/audit.service';
 import crypto from 'crypto';
@@ -194,7 +195,7 @@ router.post('/report', async (req: AuthenticatedRequest, res: Response) => {
       });
     }
 
-    // 3. Insert into Core_Task_Log
+    // 3. Insert into Core_Task_Log (Sheets + Prisma)
     const timestamp = getISTTimestamp();
     const logId = crypto.randomUUID();
     await writeQueue.enqueue(() => tasksSheet.addRow({
@@ -208,8 +209,23 @@ router.post('/report', async (req: AuthenticatedRequest, res: Response) => {
       Company_Name: student.company || 'N/A',
       Submitted_At: timestamp
     }), 'managerSubmitTaskLog');
+    
+    // Save Task Log to Prisma
+    await prisma.coreTaskLog.create({
+      data: {
+        logId,
+        studentId,
+        reportNumber: parseInt(reportNumber),
+        dateRange,
+        taskDetails: task,
+        managerName,
+        managerEmail,
+        companyName: student.company || 'N/A',
+        submittedAt: new Date()
+      }
+    });
 
-    // 4. Insert into Performance_Review
+    // 4. Insert into Performance_Review (Sheets + Prisma)
     const reviewsSheet = doc.sheetsByTitle['Performance_Review'];
     const reviewId = crypto.randomUUID();
     await writeQueue.enqueue(() => reviewsSheet.addRow({
@@ -225,6 +241,23 @@ router.post('/report', async (req: AuthenticatedRequest, res: Response) => {
       Manager_Email: managerEmail,
       Submitted_At: timestamp
     }), 'managerSubmitPerformanceReview');
+
+    // Save Performance Review to Prisma
+    await prisma.performanceReview.create({
+      data: {
+        reviewId,
+        studentId,
+        reportNumber: parseInt(reportNumber),
+        dateRange,
+        reviewDetails: performanceReview,
+        q1OverallPerformance: q1OverallPerformance ? parseInt(q1OverallPerformance) : 0,
+        q2LikelyToHire: q2LikelyToHire ? parseInt(q2LikelyToHire) : 0,
+        q3AreasOfImprovement: q3AreasOfImprovement || '',
+        managerName,
+        managerEmail,
+        submittedAt: new Date()
+      }
+    });
 
     // Notify Student
     try {
