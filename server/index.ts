@@ -213,7 +213,7 @@ async function startServer() {
   const adminEmail = process.env.ADMIN_EMAIL;
   if (adminEmail) {
     try {
-      const { findUserByEmail, createUserAccount, updatePassword } = await import('./services/sheets.service');
+      const { findUserByEmail, createUserAccount, updatePassword } = await import('./services/db.service');
       const { hashPassword, comparePassword } = await import('./services/auth.service');
       
       const adminExists = await findUserByEmail(adminEmail);
@@ -237,21 +237,24 @@ async function startServer() {
         console.log(`🔑 Admin account exists, ensuring password matches environment config.`);
         const isMatch = await comparePassword(adminPassword, adminExists.passwordHash);
         if (!isMatch) {
-          console.log(`🔄 Updating admin password hash in Google Sheets to match environment password...`);
+          console.log(`🔄 Updating admin password hash in database to match environment password...`);
           await updatePassword(adminExists.userId, hashed);
           console.log(`✅ Admin password hash updated successfully!`);
         } else {
-          console.log(`✅ Admin password hash in Google Sheets is already in sync.`);
+          console.log(`✅ Admin password hash is already in sync.`);
         }
 
         // Dynamic seed upgrade if the role is not 'master_admin'
         if (adminExists.role !== 'master_admin') {
-          console.log(`🔄 Upgrading default admin role to master_admin in Google Sheets...`);
-          adminExists._row.set('Role', 'master_admin');
-          await adminExists._row.save();
-          const { clearUsersCache } = await import('./services/sheets.service');
-          clearUsersCache();
-          console.log(`✅ Default admin role upgraded to master_admin and cache cleared.`);
+          console.log(`🔄 Upgrading default admin role to master_admin in database...`);
+          const { prisma } = await import('./services/db.service');
+          const { syncToSheet } = await import('./services/sheets-sync.service');
+          await prisma.userAccount.update({
+            where: { userId: adminExists.userId },
+            data: { role: 'master_admin' }
+          });
+          syncToSheet('User_Accounts', { Role: 'master_admin' }, 'User_ID', adminExists.userId, true);
+          console.log(`✅ Default admin role upgraded to master_admin.`);
         }
       }
     } catch (adminErr) {
