@@ -286,8 +286,7 @@ router.post('/edit-student-field', async (req: AuthenticatedRequest, res: Respon
         where: { studentId },
         data: { [prismaManagerField]: newValue, updatedBy: 'Faculty' }
       });
-      // Import syncToSheet dynamically if we want or it is exported from db.service
-      const { syncToSheet } = await import('../services/db.service');
+      const { syncToSheet } = await import('../services/sheets-sync.service');
       syncToSheet('Manager_Details', { [sheetField]: newValue, Updated_At: getISTTimestamp(), Updated_By: 'Faculty' }, 'Student_ID', studentId, true);
       clearUsersCache();
 
@@ -321,7 +320,7 @@ router.post('/edit-student-field', async (req: AuthenticatedRequest, res: Respon
       }
     });
 
-    const { syncToSheet } = await import('../services/db.service');
+    const { syncToSheet } = await import('../services/sheets-sync.service');
     syncToSheet('Field_Edit_History', {
       Edit_ID: editId,
       Student_ID: studentId,
@@ -399,7 +398,7 @@ router.post('/evaluate-final-report', async (req: AuthenticatedRequest, res: Res
       }
     });
 
-    const { syncToSheet } = await import('../services/db.service');
+    const { syncToSheet } = await import('../services/sheets-sync.service');
     syncToSheet('Final_Evaluations', {
       Status: status,
       Marks: marks ? String(marks) : '',
