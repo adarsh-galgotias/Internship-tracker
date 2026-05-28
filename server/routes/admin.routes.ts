@@ -296,7 +296,7 @@ router.get('/audit-logs', async (req: AuthenticatedRequest, res: Response) => {
       prisma.auditLog.count({ where }),
       prisma.auditLog.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        orderBy: { timestamp: 'desc' },
         skip: (page - 1) * limit,
         take: limit
       })
@@ -308,7 +308,7 @@ router.get('/audit-logs', async (req: AuthenticatedRequest, res: Response) => {
       fieldChanged: r.fieldChanged, previousValue: r.previousValue,
       newValue: r.newValue, reasonComment: r.reasonComment,
       ipAddress: r.ipAddress, userAgent: r.userAgent,
-      timestamp: r.createdAt instanceof Date ? r.createdAt.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }) : r.createdAt
+      timestamp: r.timestamp instanceof Date ? r.timestamp.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }) : r.timestamp
     }));
 
     res.json({

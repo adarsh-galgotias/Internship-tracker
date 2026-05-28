@@ -8,8 +8,9 @@ import LoginPage from './components/LoginPage';
 import VerifyEmail from './components/VerifyEmail';
 import ForgotPassword from './components/ForgotPassword';
 import ResetPassword from './components/ResetPassword';
+import LandingPage from './landing/LandingPage';
 
-const LOGO_URL = "/api/logo.png";
+const LOGO_URL = "/logo.png";
 
 // A wrapper to protect pages that require active auth sessions
 function ProtectedRoute({ children, allowedRoles }: { children: React.ReactNode; allowedRoles?: string[] }) {
@@ -357,7 +358,10 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <Layout />
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/*" element={<Layout />} />
+        </Routes>
       </AuthProvider>
     </BrowserRouter>
   );

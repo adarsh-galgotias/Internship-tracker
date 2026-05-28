@@ -262,6 +262,16 @@ async function startServer() {
     }
   }
 
+  // 6b. Serve scroll_transition animation frames as static assets (both dev and production)
+  const scrollTransitionPath = path.join(process.cwd(), 'scroll_transition');
+  app.use('/scroll_transition', express.static(scrollTransitionPath, {
+    maxAge: '7d',
+    immutable: true,
+    setHeaders: (res) => {
+      res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+    }
+  }));
+
   // 7. Serves SPA client bundle or handles development Vite middleware
   if (!isProduction) {
     console.log('🚀 Running in DEVELOPMENT mode. Starting Vite middleware...');

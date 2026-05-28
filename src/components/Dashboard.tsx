@@ -52,6 +52,7 @@ function parseSafeDate(dateStr: any): Date {
 // Cohesive Types
 interface StudentDetails {
   studentId: string;
+  id?: string;
   name: string;
   rollNo: string;
   email: string;
@@ -68,7 +69,12 @@ interface StudentDetails {
   reportingFrequency: 'Weekly' | 'Bi-Weekly';
   registrationStatus: 'Pending' | 'Review_Pending' | 'Approved' | 'Rejected';
   assignedFacultyId?: string;
+  assignedFacultyName?: string;
+  assignedFacultyEmail?: string;
   submittedAfterDeadline?: boolean;
+  finalSignOff?: 'pending' | 'completed';
+  sourceOfInternship?: string;
+  selfDeclaration?: boolean;
   createdAt: string;
   updatedAt?: string;
 }
@@ -132,6 +138,7 @@ interface ReviewLog {
 interface StudentReports {
   taskLogs: TaskLog[];
   reviews: ReviewLog[];
+  finalEvaluations?: any[];
 }
 
 interface StudentJoinedData {
@@ -491,7 +498,7 @@ function StudentDashboard() {
   const handleResubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (verification?.rejectedFields?.includes('selfDeclaration')) {
-      const isAccepted = resubmittingFields.selfDeclaration === 'true' || resubmittingFields.selfDeclaration === true;
+      const isAccepted = resubmittingFields.selfDeclaration === 'true';
       if (!isAccepted) {
         alert("You must accept the self-declaration to proceed.");
         return;
@@ -1157,7 +1164,7 @@ function StudentDashboard() {
                       type="checkbox"
                       id="selfDeclaration"
                       className="mt-1 w-5 h-5 accent-[#B21B1C] rounded-sm cursor-pointer"
-                      checked={resubmittingFields[field] === 'true' || resubmittingFields[field] === true}
+                      checked={resubmittingFields[field] === 'true'}
                       onChange={e => setResubmittingFields({ ...resubmittingFields, [field]: e.target.checked ? 'true' : 'false' })}
                     />
                     <label htmlFor="selfDeclaration" className="text-sm font-semibold text-gray-800 cursor-pointer select-none leading-relaxed">
@@ -2706,7 +2713,7 @@ function ManagerDashboard() {
 // ──────────────────────────────────────────────────────────────────────────────
 function AdminDashboard() {
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<'overview' | 'students' | 'settings' | 'specialisations' | 'audit' | 'faculty' | 'admins'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'students' | 'settings' | 'specialisations' | 'audit' | 'faculty' | 'admins' | 'managers'>('overview');
   
   // States
   const [stats, setStats] = useState<any>(null);
