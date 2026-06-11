@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Link, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth, authFetch } from './contexts/AuthContext';
 import RegistrationForm from './components/RegistrationForm';
@@ -107,6 +107,58 @@ function Layout() {
   const [message, setMessage] = useState('');
   const [isError, setIsError] = useState(false);
 
+  // ─── 🟢 MOODLE SSO TOKENS CAPTURE LOGIC ──────────────────────────────────────
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    
+    // Case 1: User DB mein tha -> Direct login session token mila
+    const sessionToken = params.get('session_token');
+    if (sessionToken) {
+      console.log("🎯 SSO Case 1: Active session token found. Logging in...");
+      localStorage.setItem('token', sessionToken);
+      
+      // Clean URL params and reload to initialize AuthContext state
+      window.history.replaceState({}, document.title, '/dashboard');
+      window.location.href = '/dashboard';
+      return;
+    }
+
+    // Case 2: User DB mein nahi tha -> Secure prefill token mila
+    const prefillToken = params.get('prefill_token');
+    if (prefillToken) {
+      console.log("🎯 SSO Case 2: Prefill JWT found. Extracting data...");
+      try {
+        // Base64 URL safe decoding (Plain Javascript without any npm library)
+        const base64Url = prefillToken.split('.')[1];
+        const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+        const jsonPayload = decodeURIComponent(atob(base64).split('').map(function(c) {
+            return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+        }).join(''));
+
+        const decodedData = JSON.parse(jsonPayload);
+      
+        if (decodedData && decodedData.email) {
+          // Temporary local storage entries for prefilling
+          localStorage.setItem('sso_email', decodedData.email);
+          localStorage.setItem('sso_name', decodedData.name || '');
+          localStorage.setItem('sso_phone', decodedData.phone || '');
+          localStorage.setItem('sso_rollNo', decodedData.rollNo || '');
+          localStorage.setItem('sso_department', decodedData.department || '');
+
+          
+          console.log(`✅ Data extracted for registration: ${decodedData.email}`);
+          
+          // Clean URL params and shift student to register form
+          window.history.replaceState({}, document.title, '/register');
+          navigate('/register', { replace: true });
+        }
+      } catch (err) {
+        console.error("❌ Failed to parse prefill token:", err);
+      }
+    }
+  }, [location.search, navigate]);
+  // ───────────────────────────────────────────────────────────────────────────
+
   const handleLogout = () => {
     logout();
     navigate('/login');
@@ -165,13 +217,13 @@ function Layout() {
                     </button>
                   </div>
                ) : (
-                 location.pathname !== '/login' && (
-                   <Link to="/login">
-                     <button className="px-4 py-1.5 bg-[#B21B1C] text-white hover:bg-[#8F1215] text-xs font-bold rounded-md transition-colors shadow-sm cursor-pointer">
-                       Sign In
-                     </button>
-                   </Link>
-                 )
+                  location.pathname !== '/login' && (
+                    <Link to="/login">
+                      <button className="px-4 py-1.5 bg-[#B21B1C] text-white hover:bg-[#8F1215] text-xs font-bold rounded-md transition-colors shadow-sm cursor-pointer">
+                        Sign In
+                      </button>
+                    </Link>
+                  )
                )}
              </div>
            </div>

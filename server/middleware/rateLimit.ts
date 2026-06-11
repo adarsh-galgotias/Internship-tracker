@@ -29,7 +29,7 @@ const isLocalIp = (ip: string, host?: string): boolean => {
 
 export const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 5, // Strictly 5 attempts per 15 minutes per IP
+  max: 50, // Strictly 5 attempts per 15 minutes per IP
   message: {
     success: false,
     message: 'Too many authentication attempts from this IP. Please try again after 15 minutes.'

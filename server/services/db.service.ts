@@ -8,20 +8,19 @@
  * to Google Sheets for reporting / visualisation (see sheets-sync.service.ts).
  */
 
+// server/services/db.service.ts
+
+// server/services/db.service.ts
+
+// server/services/db.service.ts
 import { PrismaClient } from '@prisma/client';
-import { PrismaPg } from '@prisma/adapter-pg';
-import { Pool } from 'pg';
-import crypto from 'crypto';
-import { syncToSheet, syncDeleteToSheet } from './sheets-sync.service';
+import { syncToSheet } from './sheets-sync.service';
 
-// ─── Prisma Singleton ─────────────────────────────────────────────────────────
 
-const connectionString = process.env.DATABASE_URL;
-const pool = new Pool({ connectionString });
-const adapter = new PrismaPg(pool);
-const prisma = new PrismaClient({ adapter });
+// Prisma 6 bina kisi bakchodi ke .env se URL utha lega
+const prisma = new PrismaClient();
+
 export { prisma };
-
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 export function getISTTimestamp(): string {
@@ -664,10 +663,10 @@ export async function getAllStudents(page = 1, limit = 25, filters?: any): Promi
     if (filters.signOff) where.finalSignOff = filters.signOff;
     if (filters.source) where.sourceOfInternship = filters.source;
     if (filters.search) {
-      where.OR = [
-        { name: { contains: filters.search, mode: 'insensitive' } },
-        { email: { contains: filters.search, mode: 'insensitive' } },
-        { rollNo: { contains: filters.search, mode: 'insensitive' } }
+     where.OR = [
+        { name: { contains: filters.search } }, 
+        { email: { contains: filters.search } },
+        { rollNo: { contains: filters.search } }
       ];
     }
   }
