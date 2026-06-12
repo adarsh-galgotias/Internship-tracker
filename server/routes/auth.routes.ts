@@ -698,15 +698,19 @@ router.get('/moodle', async (req, res) => {
   try {
     // 1. Moodle ke incoming JWT token ko verify aur decode karo
     const decodedMoodleUser = jwt.verify(token, moodleSecret) as any;
-
     console.log(decodedMoodleUser);
     const email = decodedMoodleUser.email;
     const name = decodedMoodleUser.firstname || email.split('@')[0];
+    const section = decodedMoodleUser.lsatname || '';
     const phone = decodedMoodleUser.phone;
     const rollNo = decodedMoodleUser.username;
     const department = decodedMoodleUser.department;
-    
+    const address = decodedMoodleUser.address;
+    const program = decodedMoodleUser.program;
+    const admissionYear = "20" + decodedMoodleUser.username.slice(0, 2);
 
+    console.log(address);
+    
     console.log(`🔍 Checking user in Database: ${email}`);
 
     // 2. Database mein check karo kya user registered hai
@@ -714,7 +718,6 @@ router.get('/moodle', async (req, res) => {
       where: { email: email }
     });
 
-  // ─── CASE 1: USER DB MEIN HAI -> LOGIN JWT GENERATE KARO ─────────────────
     // ─── CASE 1: USER DB MEIN HAI -> LOGIN JWT GENERATE KARO ─────────────────
     if (userAccount) {
       console.log(`⚡ User [${email}] exists. Generating Secure Portal Session JWT...`);
@@ -743,7 +746,7 @@ router.get('/moodle', async (req, res) => {
     
     // Data ko khule aam URL mein bhejne ki jagah hum use ek temporary JWT mein pack kar rahe hain
     const prefillToken = jwt.sign(
-      { email: email, name: name, phone: phone, rollNo:rollNo, department: department, sso: true },
+      { email: email, name: name, phone: phone, rollNo:rollNo, department: department, address: address, admissionYear: admissionYear,section : section, program: program, sso: true },
       process.env.JWT_SECRET!,
       { expiresIn: '15m' } // Yeh token sirf 15 minute ke liye valid rahega
     );
@@ -759,50 +762,5 @@ router.get('/moodle', async (req, res) => {
     return res.redirect(`${portalFrontendUrl}/login?error=invalid_token`);
   }
 });
-
-// router.get('/moodle', async (req, res) => {
-//   const token = req.query.token as string;
-//   const portalFrontendUrl = process.env.APP_URL || "http://localhost:3000";
-//   const moodleSecret = "galgotias-internship-portal-jwt-secret-2026-secure-key";
-
-//   console.log("=========================================");
-//   console.log("🚀 Moodle SSO Hit Detected!");
-//   console.log("=========================================");
-
-//   if (!token) {
-//     return res.redirect(`${portalFrontendUrl}/login?error=no_token`);
-//   }
-
-//   try {
-//     const decodedMoodleUser = jwt.verify(token, moodleSecret) as any;
-//     const email = decodedMoodleUser.email;
-
-//     console.log("✅ SUCCESS: User authenticated successfully from Moodle!");
-//     console.log(`👤 Logged In User Email: ${email}`);
-
-//     // ─── SESSION GENERATION FOR PORTAL ─────────────────────────────────────
-//     // Aapke portal ke env mein jo main JWT_SECRET hai, usse naya token banao
-//     // Taaki portal ka frontend ise as a valid login session accept kare
-//     const portalSessionToken = jwt.sign(
-//       { 
-//         email: email, 
-//         role: 'student' // Moodle se aane wale mostly students honge
-//       },
-//       process.env.JWT_SECRET!, // Portal ka main secret key
-//       { expiresIn: '24h' }
-//     );
-
-//     console.log("🎟️ Generated Portal Session Token for Frontend.");
-//     console.log("=========================================");
-
-//     // Naye session_token ko URL ke sath frontend par bhej do
-//     return res.redirect(`${portalFrontendUrl}/dashboard?session_token=${portalSessionToken}`);
-
-//   } catch (error: any) {
-//     console.error("❌ JWT Verification Failed:", error.message);
-//     console.log("=========================================");
-//     return res.redirect(`${portalFrontendUrl}/login?error=invalid_token`);
-//   }
-// });
 
 export default router;

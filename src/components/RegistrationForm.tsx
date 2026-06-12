@@ -7,12 +7,12 @@ export default function RegistrationForm() {
   const navigate = useNavigate();
   const [formData, setFormData] = useState<any>({
     name: '',
-    rollNo: '',
-    email: '',
+    rollNo: localStorage.getItem('sso_rollNo') || '',
+    email: localStorage.getItem('sso_email') || '',
     mobile: localStorage.getItem('sso_phone') || '',
-    program: '',
+    program: localStorage.getItem('sso_program') || '',
     admissionYear: '',
-    section: '',
+    section:  localStorage.getItem('sso_section') || '',
     specialisation: '',
     company: '',
     designation: '',
@@ -52,28 +52,41 @@ export default function RegistrationForm() {
   }));
 
   // ─── 🟢 MOODLE PRE-FILL LOGIC ──────────────────────────────────────────────
-  useEffect(() => {
-    const ssoEmail = localStorage.getItem('sso_email');
-    const ssoName = localStorage.getItem('sso_name');
-    const ssoPhone = localStorage.getItem('sso_phone');
-    const ssousername = localStorage.getItem('username');
-
-    console.log(ssousername);
-
-    if (ssoEmail) {
-      setFormData((prev: any) => ({
-        ...prev,
-        email: ssoEmail,
-        name: ssoName || prev.name,
-        phone: ssoPhone || prev.mobile
-      }));
-      console.log("📝 Pre-filled student data from Moodle SSO Session.");
+    // ─── 🟢 MOODLE PRE-FILL LOGIC (UPDATED) ───────────────────────────────────
+    useEffect(() => {
+      const ssoEmail = localStorage.getItem('sso_email');
+      const ssoName = localStorage.getItem('sso_name');
+      const ssoPhone = localStorage.getItem('sso_phone');
+      const ssoRollNo = localStorage.getItem('sso_rollNo');
+      const ssoProgram = localStorage.getItem('sso_program ');
+      const ssoAdmissionYear = localStorage.getItem('sso_admissionYear');
       
-      // Cleanup taaki naye fresh refresh par user normal register bhi kar sake agar chahe
-      // localStorage.removeItem('sso_email');
-      // localStorage.removeItem('sso_name');
-    }
-  }, []);
+      // LocalStorage se raw value uthao (jo ki "Section-1" aa rahi hai)
+      const ssoSection = localStorage.getItem('sso_section'); 
+
+      console.log(ssoSection + "Adarsh Kumar Shah");
+
+      console.log("📊 Raw SSO Section from LocalStorage:", ssoSection);
+
+      if (ssoEmail) {
+        // 💡 SAFE CHECK: Agar value "Section-1" jaisi hai, toh hum sirf uska naam clean karke bhi rakh sakte hain
+        // Agar aapko sirf "1" chahiye toh: ssoSection = ssoSection.replace('Section-', '');
+        
+        setFormData((prev: any) => ({
+          ...prev,
+          email: ssoEmail,
+          name: ssoName || prev.name,
+          mobile: ssoPhone || prev.mobile, 
+          rollNo: ssoRollNo || prev.rollNo,
+          program: ssoProgram || prev.program,
+          admissionYear: ssoAdmissionYear || prev.admissionYear,
+          section: ssoSection || prev.section // 🟢 Ab ye state me update ho jayega
+        }));
+        
+        console.log("📝 Pre-filled student data with section:", ssoSection);
+      }
+    }, []);
+// ───────────────────────────────────────────────────────────────────────────
   // ───────────────────────────────────────────────────────────────────────────
 
   // Fetch specialisations on mount

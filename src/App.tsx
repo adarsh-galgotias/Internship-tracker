@@ -114,7 +114,6 @@ function Layout() {
     // Case 1: User DB mein tha -> Direct login session token mila
     // const sessionToken = params.get('session_token');
 
-
     const sessionToken = params.get('session_token');
     const ssoRefreshToken = params.get('refresh_token');
     if (sessionToken) {
@@ -175,6 +174,8 @@ function Layout() {
         }).join(''));
 
         const decodedData = JSON.parse(jsonPayload);
+
+        console.log(decodedData);
       
         if (decodedData && decodedData.email) {
           // Temporary local storage entries for prefilling
@@ -183,7 +184,10 @@ function Layout() {
           localStorage.setItem('sso_phone', decodedData.phone || '');
           localStorage.setItem('sso_rollNo', decodedData.rollNo || '');
           localStorage.setItem('sso_department', decodedData.department || '');
-
+          localStorage.setItem('sso_address', decodedData.address || '');
+          localStorage.setItem('sso_admissionYear', decodedData.admissionYear || '');
+          localStorage.setItem('sso_section', decodedData.section || '');
+          localStorage.setItem('sso_program ', decodedData.program || '');
           
           console.log(`✅ Data extracted for registration: ${decodedData.email}`);
           
