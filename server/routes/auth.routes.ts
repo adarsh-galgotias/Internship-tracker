@@ -714,24 +714,28 @@ router.get('/moodle', async (req, res) => {
       where: { email: email }
     });
 
+  // ─── CASE 1: USER DB MEIN HAI -> LOGIN JWT GENERATE KARO ─────────────────
     // ─── CASE 1: USER DB MEIN HAI -> LOGIN JWT GENERATE KARO ─────────────────
     if (userAccount) {
       console.log(`⚡ User [${email}] exists. Generating Secure Portal Session JWT...`);
       
-      // Portal ka official login token banao
-      const portalSessionToken = jwt.sign(
-        { 
-          userId: userAccount.userId, 
-          email: userAccount.email,
-          role: userAccount.role 
-        },
-        process.env.JWT_SECRET!, // Aapke portal ka main JWT secret
-        { expiresIn: '24h' }
-      );
+      // 1. Setup payload with all parameters required by your AuthUser structure
+      const tokenPayload = {
+        userId: userAccount.userId,
+        email: userAccount.email,
+        role: userAccount.role,
+        name: userAccount.displayName || userAccount.email.split('@')[0]
+      };
 
-      console.log("🎟️ Login JWT generated. Redirecting to dashboard...");
+      // 2. 🌟 CRITICAL: Use your app's standard services to sign the tokens!
+      const portalSessionToken = generateAccessToken(tokenPayload);
+      const portalRefreshToken = generateRefreshToken({ userId: userAccount.userId });
+
+      console.log("🎟️ System-matched Access and Refresh tokens generated successfully.");
       console.log("=========================================");
-      return res.redirect(`${portalFrontendUrl}/dashboard?session_token=${portalSessionToken}`);
+      
+      // 3. Send BOTH tokens via URL parameters back to the frontend dashboard route
+      return res.redirect(`${portalFrontendUrl}/dashboard?session_token=${portalSessionToken}&refresh_token=${portalRefreshToken}`);
     }
 
     // ─── CASE 2: USER DB MEIN NAHI HAI -> DATA KO JWT MEIN PACK KARKE REGISTER PAR BHEJO ───

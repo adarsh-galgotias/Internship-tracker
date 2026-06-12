@@ -112,12 +112,51 @@ function Layout() {
     const params = new URLSearchParams(window.location.search);
     
     // Case 1: User DB mein tha -> Direct login session token mila
+    // const sessionToken = params.get('session_token');
+
+
     const sessionToken = params.get('session_token');
+    const ssoRefreshToken = params.get('refresh_token');
     if (sessionToken) {
       console.log("🎯 SSO Case 1: Active session token found. Logging in...");
-      localStorage.setItem('token', sessionToken);
       
-      // Clean URL params and reload to initialize AuthContext state
+      // 1. Store tokens using the EXACT keys defined in AuthContext.tsx
+      localStorage.setItem('accessToken', sessionToken);
+      if (ssoRefreshToken) {
+        localStorage.setItem('refreshToken', ssoRefreshToken);
+      }
+      
+      try {
+        // 2. Safely decode the JWT token payload to populate 'authUser' immediately
+        // This avoids page flickers and satisfies: if (storedUser && accessToken)
+        const base64Url = sessionToken.split('.')[1];
+        const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+        const jsonPayload = decodeURIComponent(
+          window.atob(base64)
+            .split('')
+            .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+            .join('')
+        );
+        
+        const decoded = JSON.parse(jsonPayload);
+        
+        // Construct the user structure expected by AuthUser type
+        const authUser = {
+          id: decoded.userId,
+          userId: decoded.userId,
+          email: decoded.email,
+          role: decoded.role,
+          name: decoded.name || decoded.email.split('@')[0]
+        };
+        
+        localStorage.setItem('authUser', JSON.stringify(authUser));
+        console.log("📦 SSO LocalStorage sync completed successfully.");
+        
+      } catch (e) {
+        console.error("❌ Failed to parse SSO JWT token details:", e);
+      }
+      
+      // Clean URL params and reload to initialize AuthContext state cleanly
       window.history.replaceState({}, document.title, '/dashboard');
       window.location.href = '/dashboard';
       return;
