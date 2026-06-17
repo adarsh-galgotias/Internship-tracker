@@ -187,7 +187,7 @@ function Layout() {
           localStorage.setItem('sso_address', decodedData.address || '');
           localStorage.setItem('sso_admissionYear', decodedData.admissionYear || '');
           localStorage.setItem('sso_section', decodedData.section || '');
-          localStorage.setItem('sso_program ', decodedData.program || '');
+          localStorage.setItem('sso_program', decodedData.program || '');
           
           console.log(`✅ Data extracted for registration: ${decodedData.email}`);
           

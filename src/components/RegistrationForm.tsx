@@ -52,42 +52,31 @@ export default function RegistrationForm() {
   }));
 
   // ─── 🟢 MOODLE PRE-FILL LOGIC ──────────────────────────────────────────────
-    // ─── 🟢 MOODLE PRE-FILL LOGIC (UPDATED) ───────────────────────────────────
-    useEffect(() => {
-      const ssoEmail = localStorage.getItem('sso_email');
-      const ssoName = localStorage.getItem('sso_name');
-      const ssoPhone = localStorage.getItem('sso_phone');
-      const ssoRollNo = localStorage.getItem('sso_rollNo');
-      const ssoProgram = localStorage.getItem('sso_program ');
-      const ssoAdmissionYear = localStorage.getItem('sso_admissionYear');
+  useEffect(() => {
+    const ssoEmail = localStorage.getItem('sso_email');
+    const ssoName = localStorage.getItem('sso_name');
+    const ssoPhone = localStorage.getItem('sso_phone');
+    const ssoRollNo = localStorage.getItem('sso_rollNo');
+    const ssoAdmissionYear = localStorage.getItem('sso_admissionYear');
+    const ssoSection = localStorage.getItem('sso_section'); 
+
+    console.log(ssoSection + "Adarsh Kumar Shah");
+    console.log("📊 Raw SSO Section from LocalStorage:", ssoSection);
+
+    if (ssoEmail) {
+      setFormData((prev: any) => ({
+        ...prev,
+        email: ssoEmail,
+        name: ssoName || prev.name,
+        mobile: ssoPhone || prev.mobile, 
+        rollNo: ssoRollNo || prev.rollNo,
+        admissionYear: ssoAdmissionYear || prev.admissionYear,
+        section: ssoSection || prev.section 
+      }));
       
-      // LocalStorage se raw value uthao (jo ki "Section-1" aa rahi hai)
-      const ssoSection = localStorage.getItem('sso_section'); 
-
-      console.log(ssoSection + "Adarsh Kumar Shah");
-
-      console.log("📊 Raw SSO Section from LocalStorage:", ssoSection);
-
-      if (ssoEmail) {
-        // 💡 SAFE CHECK: Agar value "Section-1" jaisi hai, toh hum sirf uska naam clean karke bhi rakh sakte hain
-        // Agar aapko sirf "1" chahiye toh: ssoSection = ssoSection.replace('Section-', '');
-        
-        setFormData((prev: any) => ({
-          ...prev,
-          email: ssoEmail,
-          name: ssoName || prev.name,
-          mobile: ssoPhone || prev.mobile, 
-          rollNo: ssoRollNo || prev.rollNo,
-          program: ssoProgram || prev.program,
-          admissionYear: ssoAdmissionYear || prev.admissionYear,
-          section: ssoSection || prev.section // 🟢 Ab ye state me update ho jayega
-        }));
-        
-        console.log("📝 Pre-filled student data with section:", ssoSection);
-      }
-    }, []);
-// ───────────────────────────────────────────────────────────────────────────
-  // ───────────────────────────────────────────────────────────────────────────
+      console.log("📝 Pre-filled student data with section:", ssoSection);
+    }
+  }, []);
 
   // Fetch specialisations on mount
   useEffect(() => {
@@ -144,7 +133,13 @@ export default function RegistrationForm() {
     if (!formData.program) newErrors.program = 'Program is required';
     if (!formData.admissionYear) newErrors.admissionYear = 'Admission Year is required';
     if (!formData.section?.trim()) newErrors.section = 'Section is required';
-    if (!formData.specialisation) newErrors.specialisation = 'Specialisation is required';
+    
+    // Checked if roll number includes 'gsob' to require specialisation safely without mutating state
+    if (formData.rollNo?.toLowerCase().includes('gsob')) {
+      if (!formData.specialisation) {
+        newErrors.specialisation = 'Specialisation is required';
+      }
+    }
 
     if (!formData.password) {
       newErrors.password = 'Password is required';
@@ -269,8 +264,12 @@ export default function RegistrationForm() {
     setIsSaving(true);
     setRegistrationError(null);
 
+    // Safeguard the payload: clear specialisation value if it is an SCSE student
+    const finalSpecialisation = formData.rollNo?.toLowerCase().includes('gsob') ? formData.specialisation : '';
+
     const payload = {
       ...formData,
+      specialisation: finalSpecialisation,
       offerLetterUrl: formData.offerLetter
     };
 
@@ -379,23 +378,32 @@ export default function RegistrationForm() {
         <div className="bg-white border border-gray-100 p-6 sm:p-8 rounded-xl shadow-sm space-y-6">
           <h2 className="text-xl font-bold text-gray-900 border-b border-gray-100 pb-3">Personal & Academic Details</h2>
           <div className="grid grid-cols-1 gap-y-6 gap-x-8 sm:grid-cols-2">
-            <Input label="Student Full Name *" placeholder="e.g. Alex Henderson" value={formData.name || ''} onChange={e => setFormData({ ...formData, name: e.target.value })} error={errors.name} />
-            <Input label="Roll Number *" placeholder="e.g. 21GSOB1010025" value={formData.rollNo || ''} onChange={e => setFormData({ ...formData, rollNo: e.target.value })} error={errors.rollNo} />
-            <Input label="Student Email *" type="email" placeholder="student@university.edu" value={formData.email || ''} onChange={e => setFormData({ ...formData, email: e.target.value })} error={errors.email} />
-            <Input label="Student Mobile Number *" type="tel" placeholder="e.g. 9876543210 (10-digit)" value={formData.mobile || ''} onChange={e => setFormData({ ...formData, mobile: e.target.value })} error={errors.mobile} />
+            <Input label="Student Full Name *" placeholder="e.g. Alex Henderson" value={formData.name || ''} onChange={e => setFormData((prev: any) => ({ ...prev, name: e.target.value }))} error={errors.name} />
+            <Input label="Roll Number *" placeholder="e.g. 21GSOB1010025" value={formData.rollNo || ''} onChange={e => setFormData((prev: any) => ({ ...prev, rollNo: e.target.value }))} error={errors.rollNo} />
+            <Input label="Student Email *" type="email" placeholder="student@university.edu" value={formData.email || ''} onChange={e => setFormData((prev: any) => ({ ...prev, email: e.target.value }))} error={errors.email} />
+            <Input label="Student Mobile Number *" type="tel" placeholder="e.g. 9876543210 (10-digit)" value={formData.mobile || ''} onChange={e => setFormData((prev: any) => ({ ...prev, mobile: e.target.value }))} error={errors.mobile} />
             
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Select label="Source of Internship *" value={formData.sourceOfInternship} onChange={e => setFormData({ ...formData, sourceOfInternship: e.target.value as any })} options={[{ value: 'Campus Placement', label: 'Campus Placement' }, { value: 'Self Sourced', label: 'Self Sourced' }]} error={errors.sourceOfInternship} />
+              <Select label="Source of Internship *" value={formData.sourceOfInternship} onChange={e => setFormData((prev: any) => ({ ...prev, sourceOfInternship: e.target.value as any }))} options={[{ value: 'Campus Placement', label: 'Campus Placement' }, { value: 'Self Sourced', label: 'Self Sourced' }]} error={errors.sourceOfInternship} />
               <div className="hidden sm:block"></div>
-              <Select label="Program *" value={formData.program} onChange={e => setFormData({ ...formData, program: e.target.value as any })} options={[{ value: 'BBA', label: 'BBA' }, { value: 'MBA', label: 'MBA' }]} error={errors.program} />
+              <Input label="Program *"  placeholder="e.g. Bachelor of Business Administration" value={formData.program || ''} onChange={e => setFormData({ ...formData, program: e.target.value })} error={errors.program} />
+              {/* <Select label="Program *" value={formData.program} onChange={e => setFormData({ ...formData, program: e.target.value as any })} options={[{ value: 'BBA', label: 'BBA' }, { value: 'MBA', label: 'MBA' }]} error={errors.program} /> */}
               <Select label="Year of Admission *" value={formData.admissionYear} onChange={e => setFormData({ ...formData, admissionYear: e.target.value })} options={admissionYearOptions} error={errors.admissionYear} />
             </div>
 
-            <Input label="Section *" placeholder="e.g. A, B, C" value={formData.section || ''} onChange={e => setFormData({ ...formData, section: e.target.value })} error={errors.section} />
+            <Input label="Section *" placeholder="e.g. A, B, C" value={formData.section || ''} onChange={e => setFormData((prev: any) => ({ ...prev, section: e.target.value }))} error={errors.section} />
             
-            <div className="sm:col-span-2">
-              <Select label="Academic Specialisation *" value={formData.specialisation} onChange={e => setFormData({ ...formData, specialisation: e.target.value })} options={specialisations} error={errors.specialisation} />
-            </div>
+            {formData.rollNo?.toLowerCase().includes('gsob') && (
+              <div className="sm:col-span-2">
+                <Select 
+                  label="Academic Specialisation *" 
+                  value={formData.specialisation} 
+                  onChange={e => setFormData((prev: any) => ({ ...prev, specialisation: e.target.value }))} 
+                  options={specialisations} 
+                  error={errors.specialisation} 
+                />
+              </div>
+            )}
           </div>
         </div>
 
@@ -408,7 +416,7 @@ export default function RegistrationForm() {
               type={showPassword ? "text" : "password"} 
               placeholder="Minimum 8 characters" 
               value={formData.password || ''} 
-              onChange={e => setFormData({ ...formData, password: e.target.value })} 
+              onChange={e => setFormData((prev: any) => ({ ...prev, password: e.target.value }))} 
               error={errors.password}
               suffix={
                 <button type="button" onClick={() => setShowPassword(!showPassword)} className="text-gray-400 hover:text-[#B21B1C] focus:outline-none">
@@ -421,7 +429,7 @@ export default function RegistrationForm() {
               type={showConfirmPassword ? "text" : "password"} 
               placeholder="Re-enter password" 
               value={formData.confirmPassword || ''} 
-              onChange={e => setFormData({ ...formData, confirmPassword: e.target.value })} 
+              onChange={e => setFormData((prev: any) => ({ ...prev, confirmPassword: e.target.value }))} 
               error={errors.confirmPassword}
               suffix={
                 <button type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)} className="text-gray-400 hover:text-[#B21B1C] focus:outline-none">
@@ -434,17 +442,17 @@ export default function RegistrationForm() {
 
         {/* Section 3: Internship Details */}
         <div className="bg-white border border-gray-100 p-6 sm:p-8 rounded-xl shadow-sm space-y-6">
-          <h2 className="text-xl font-bold text-gray-900 border-b border-gray-100 pb-3">Internship Details</h2>
+          <h2 className="text-xl font-bold text-gray-900 border-b border-gray-100 pb-3">Intership Details</h2>
           <div className="grid grid-cols-1 gap-y-6 gap-x-8 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <Input label="Company / Organisation Name *" placeholder="Enter full corporate legal name" value={formData.company || ''} onChange={e => setFormData({ ...formData, company: e.target.value })} error={errors.company} />
+              <Input label="Company / Organisation Name *" placeholder="Enter full corporate legal name" value={formData.company || ''} onChange={e => setFormData((prev: any) => ({ ...prev, company: e.target.value }))} error={errors.company} />
             </div>
-            <Input label="Internship Designation / Job Role *" placeholder="e.g. Management Intern" value={formData.designation || ''} onChange={e => setFormData({ ...formData, designation: e.target.value })} error={errors.designation} />
+            <Input label="Internship Designation / Job Role *" placeholder="e.g. Management Intern" value={formData.designation || ''} onChange={e => setFormData((prev: any) => ({ ...prev, designation: e.target.value }))} error={errors.designation} />
             <div className="sm:col-span-2">
-              <Input label="Offer Letter Drive/Shareable Link *" type="url" placeholder="https://drive.google.com/..." value={formData.offerLetter || ''} onChange={e => setFormData({ ...formData, offerLetter: e.target.value })} error={errors.offerLetter} />
+              <Input label="Offer Letter Drive/Shareable Link *" type="url" placeholder="https://drive.google.com/..." value={formData.offerLetter || ''} onChange={e => setFormData((prev: any) => ({ ...prev, offerLetter: e.target.value }))} error={errors.offerLetter} />
             </div>
-            <Input label="Start Date (Date of Joining) *" type="date" value={formData.startDate || ''} onChange={e => setFormData({ ...formData, startDate: e.target.value })} error={errors.startDate} />
-            <Input label="End Date *" type="date" value={formData.endDate || ''} onChange={e => setFormData({ ...formData, endDate: e.target.value })} error={errors.endDate} />
+            <Input label="Start Date (Date of Joining) *" type="date" value={formData.startDate || ''} onChange={e => setFormData((prev: any) => ({ ...prev, startDate: e.target.value }))} error={errors.startDate} />
+            <Input label="End Date *" type="date" value={formData.endDate || ''} onChange={e => setFormData((prev: any) => ({ ...prev, endDate: e.target.value }))} error={errors.endDate} />
           </div>
         </div>
 
@@ -453,12 +461,12 @@ export default function RegistrationForm() {
           <div className="bg-white border border-gray-100 p-6 sm:p-8 rounded-xl shadow-sm space-y-6">
             <h2 className="text-xl font-bold text-gray-900 border-b border-gray-100 pb-3">HR Coordinator Contact (Mandatory)</h2>
             <div className="grid grid-cols-1 gap-y-6 gap-x-8 sm:grid-cols-3">
-              <Input label="HR Coordinator Name *" placeholder="e.g. Jane Smith" value={formData.hrName || ''} onChange={e => setFormData({ ...formData, hrName: e.target.value })} error={errors.hrName} />
-              <Input label="HR Coordinator Email *" type="email" placeholder="hr@company.com" value={formData.hrEmail || ''} onChange={e => setFormData({ ...formData, hrEmail: e.target.value })} error={errors.hrEmail} />
-              <Input label="HR Contact Number *" placeholder="e.g. 9876543210" value={formData.hrPhone || ''} onChange={e => setFormData({ ...formData, hrPhone: e.target.value })} error={errors.hrPhone} />
+              <Input label="HR Coordinator Name *" placeholder="e.g. Jane Smith" value={formData.hrName || ''} onChange={e => setFormData((prev: any) => ({ ...prev, hrName: e.target.value }))} error={errors.hrName} />
+              <Input label="HR Coordinator Email *" type="email" placeholder="hr@company.com" value={formData.hrEmail || ''} onChange={e => setFormData((prev: any) => ({ ...prev, hrEmail: e.target.value }))} error={errors.hrEmail} />
+              <Input label="HR Contact Number *" placeholder="e.g. 9876543210" value={formData.hrPhone || ''} onChange={e => setFormData((prev: any) => ({ ...prev, hrPhone: e.target.value }))} error={errors.hrPhone} />
             </div>
             <div className="flex items-center gap-2 mt-4">
-              <input type="checkbox" id="selfDeclaration" className="w-4 h-4 accent-[#B21B1C]" checked={formData.selfDeclaration || false} onChange={e => setFormData({ ...formData, selfDeclaration: e.target.checked })} />
+              <input type="checkbox" id="selfDeclaration" className="w-4 h-4 accent-[#B21B1C]" checked={formData.selfDeclaration || false} onChange={e => setFormData((prev: any) => ({ ...prev, selfDeclaration: e.target.checked }))} />
               <label htmlFor="selfDeclaration" className="text-sm text-gray-700 font-semibold cursor-pointer">I declare that this internship is self-sourced and genuine.</label>
             </div>
             {errors.selfDeclaration && <p className="text-xs text-red-500 font-semibold">{errors.selfDeclaration}</p>}
@@ -469,16 +477,16 @@ export default function RegistrationForm() {
         <div className="bg-white border border-gray-100 p-6 sm:p-8 rounded-xl shadow-sm space-y-6">
           <h2 className="text-xl font-bold text-gray-900 border-b border-gray-100 pb-3">Reporting Manager Info</h2>
           <div className="flex items-center gap-2">
-            <input type="checkbox" id="later" className="w-4 h-4 accent-[#B21B1C]" checked={formData.managerProvidedDetailsLater || false} onChange={e => setFormData({ ...formData, managerProvidedDetailsLater: e.target.checked })} />
+            <input type="checkbox" id="later" className="w-4 h-4 accent-[#B21B1C]" checked={formData.managerProvidedDetailsLater || false} onChange={e => setFormData((prev: any) => ({ ...prev, managerProvidedDetailsLater: e.target.checked }))} />
             <label htmlFor="later" className="text-sm font-semibold text-gray-700 cursor-pointer">Provide manager details after Date of Joining</label>
           </div>
           {errors.managerProvidedDetailsLater && <p className="text-sm text-red-500 font-semibold">{errors.managerProvidedDetailsLater}</p>}
 
           <div className={`grid grid-cols-1 gap-y-6 gap-x-8 sm:grid-cols-2 ${formData.managerProvidedDetailsLater ? 'opacity-50 pointer-events-none' : ''}`}>
-            <Input label="Reporting Manager Name *" value={formData.managerName || ''} onChange={e => setFormData({ ...formData, managerName: e.target.value })} error={errors.managerName} disabled={formData.managerProvidedDetailsLater} />
-            <Input label="Reporting Manager Designation *" value={formData.managerDesignation || ''} onChange={e => setFormData({ ...formData, managerDesignation: e.target.value })} error={errors.managerDesignation} disabled={formData.managerProvidedDetailsLater} />
-            <Input label="Reporting Manager Email *" value={formData.managerEmail || ''} onChange={e => setFormData({ ...formData, managerEmail: e.target.value })} error={errors.managerEmail} disabled={formData.managerProvidedDetailsLater} />
-            <Input label="Reporting Manager Contact *" value={formData.managerPhone || ''} onChange={e => setFormData({ ...formData, managerPhone: e.target.value })} error={errors.managerPhone} disabled={formData.managerProvidedDetailsLater} />
+            <Input label="Reporting Manager Name *" value={formData.managerName || ''} onChange={e => setFormData((prev: any) => ({ ...prev, managerName: e.target.value }))} error={errors.managerName} disabled={formData.managerProvidedDetailsLater} />
+            <Input label="Reporting Manager Designation *" value={formData.managerDesignation || ''} onChange={e => setFormData((prev: any) => ({ ...prev, managerDesignation: e.target.value }))} error={errors.managerDesignation} disabled={formData.managerProvidedDetailsLater} />
+            <Input label="Reporting Manager Email *" value={formData.managerEmail || ''} onChange={e => setFormData((prev: any) => ({ ...prev, managerEmail: e.target.value }))} error={errors.managerEmail} disabled={formData.managerProvidedDetailsLater} />
+            <Input label="Reporting Manager Contact *" value={formData.managerPhone || ''} onChange={e => setFormData((prev: any) => ({ ...prev, managerPhone: e.target.value }))} error={errors.managerPhone} disabled={formData.managerProvidedDetailsLater} />
           </div>
         </div>
 
