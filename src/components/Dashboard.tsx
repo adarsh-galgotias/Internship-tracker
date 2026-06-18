@@ -664,7 +664,7 @@ function StudentDashboard() {
       pdf.setFont("Helvetica", "normal");
       pdf.text(`${student.program || "N/A"} (${student.admissionYear || "N/A"})`, leftCol + 30, y);
 
-      if (student.sourceOfInternship !== 'Self Sourced') {
+      {
         pdf.setFont("Helvetica", "bold");
         pdf.text("Frequency:", rightCol, y);
         pdf.setFont("Helvetica", "normal");
@@ -689,7 +689,7 @@ function StudentDashboard() {
       pdf.setTextColor(60, 60, 60);
       y += 10;
 
-      if (student.sourceOfInternship !== 'Self Sourced') {
+      {
         // Manager Info
         pdf.setFont("Helvetica", "bold");
         pdf.setFontSize(11);
@@ -732,8 +732,10 @@ function StudentDashboard() {
         pdf.setDrawColor(200, 200, 200);
         pdf.line(14, y, 196, y);
         y += 10;
-      } else {
-        // Self-Declaration Section
+      }
+
+      // Self-Declaration Section (Self Sourced students only)
+      if (student.sourceOfInternship === 'Self Sourced') {
         checkPageBreak(35);
         pdf.setFont("Helvetica", "bold");
         pdf.setFontSize(11);
@@ -769,7 +771,7 @@ function StudentDashboard() {
       }
 
       // Periodic logs
-      if (student.sourceOfInternship !== 'Self Sourced') {
+      {
         pdf.setFont("Helvetica", "bold");
         pdf.setFontSize(12);
         pdf.setTextColor(100, 100, 100);
@@ -871,26 +873,7 @@ function StudentDashboard() {
   const totalReports = generateReportSlots().length;
   const completedReports = reports.taskLogs.length;
   let progressPercent = 0;
-  if (student.sourceOfInternship === 'Self Sourced') {
-    if (reports.finalEvaluations && reports.finalEvaluations.length > 0) {
-      progressPercent = 100;
-    } else {
-      const start = parseSafeDate(student.startDate).getTime();
-      const end = parseSafeDate(student.endDate).getTime();
-      const now = Date.now();
-      if (isNaN(start) || isNaN(end) || start >= end) {
-        progressPercent = 0;
-      } else if (now >= end) {
-        progressPercent = 100;
-      } else if (now <= start) {
-        progressPercent = 0;
-      } else {
-        progressPercent = Math.round(((now - start) / (end - start)) * 100);
-      }
-    }
-  } else {
-    progressPercent = totalReports > 0 ? Math.round((completedReports / totalReports) * 100) : 0;
-  }
+  progressPercent = totalReports > 0 ? Math.round((completedReports / totalReports) * 100) : 0;
 
   // Map database properties to legible frontend values
   const mapFieldToLabel = (f: string) => {
@@ -1200,7 +1183,7 @@ function StudentDashboard() {
         <MyActivityLog />
       </div>
 
-      {student.sourceOfInternship !== 'Self Sourced' && (
+      {(
         <>
           {/* Progress & Log Cycles */}
           <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
@@ -1235,7 +1218,7 @@ function StudentDashboard() {
                       <div className="space-y-1">
                         <h5 className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Performance Evaluation</h5>
                         <p className="text-sm text-gray-700 whitespace-pre-wrap leading-relaxed">{slot.review?.reviewDetails}</p>
-                        {slot.review && (slot.review.q1OverallPerformance || slot.review.q2LikelyToHire) && (
+                        {slot.review && (slot.review.q1OverallPerformance > 0 || slot.review.q2LikelyToHire > 0) && (
                           <div className="mt-4 pt-2 border-t border-gray-100 flex flex-wrap gap-4 text-xs font-semibold text-gray-600">
                             <div>★ Performance Rating: {slot.review.q1OverallPerformance}/5</div>
                             <div>★ Likelihood to Hire: {slot.review.q2LikelyToHire}/5</div>
@@ -1849,26 +1832,7 @@ function FacultyDashboard() {
                   const totalReports = slots.length;
                   const completedReports = s.reports?.taskLogs?.length || 0;
                   let progressPercent = 0;
-                  if (s.student.sourceOfInternship === 'Self Sourced') {
-                    if (s.reports?.finalEvaluations && s.reports.finalEvaluations.length > 0) {
-                      progressPercent = 100;
-                    } else {
-                      const start = parseSafeDate(s.student.startDate).getTime();
-                      const end = parseSafeDate(s.student.endDate).getTime();
-                      const now = Date.now();
-                      if (isNaN(start) || isNaN(end) || start >= end) {
-                        progressPercent = 0;
-                      } else if (now >= end) {
-                        progressPercent = 100;
-                      } else if (now <= start) {
-                        progressPercent = 0;
-                      } else {
-                        progressPercent = Math.round(((now - start) / (end - start)) * 100);
-                      }
-                    }
-                  } else {
-                    progressPercent = totalReports > 0 ? Math.round((completedReports / totalReports) * 100) : 0;
-                  }
+                  progressPercent = totalReports > 0 ? Math.round((completedReports / totalReports) * 100) : 0;
                   return (
                     <tr key={s.student.studentId} className="hover:bg-gray-50/50 transition-colors">
                       <td className="py-4 px-6 font-bold text-gray-900">{s.student.rollNo}</td>
@@ -1955,7 +1919,7 @@ function FacultyDashboard() {
                     { label: 'Designation', key: 'designation', value: selectedStudent.student.designation },
                     { label: 'Joining Date', key: 'startDate', value: selectedStudent.student.startDate, isDate: true },
                     { label: 'Completion Date', key: 'endDate', value: selectedStudent.student.endDate, isDate: true },
-                    { label: 'Frequency', key: 'reportingFrequency', value: selectedStudent.student.sourceOfInternship === 'Self Sourced' ? 'Not Applicable/Relevant' : 'Bi-Weekly', isSelect: selectedStudent.student.sourceOfInternship !== 'Self Sourced', options: ['Bi-Weekly'] },
+                    { label: 'Frequency', key: 'reportingFrequency', value: 'Bi-Weekly', isSelect: true, options: ['Bi-Weekly'] },
                     { label: 'Assigned Faculty', key: 'assignedFacultyName', value: selectedStudent.student.assignedFacultyName ? `${selectedStudent.student.assignedFacultyName} (${selectedStudent.student.assignedFacultyEmail})` : 'Pending Assignment', readOnly: true }
                   ].map((field: any) => (
                     <div key={field.key} className="flex justify-between items-center py-2 border-b border-gray-50">
@@ -2031,7 +1995,7 @@ function FacultyDashboard() {
               </div>
 
               {/* Submitted Logs / Reviews */}
-              {selectedStudent.student.sourceOfInternship !== 'Self Sourced' && (
+              {(
                 <div className="space-y-4 pt-4 border-t border-gray-100">
                   <h4 className="text-xs uppercase font-bold text-[#B21B1C] tracking-wider border-b border-gray-100 pb-2">Submitted Reports Evaluations</h4>
                   {(!selectedStudent.reports?.taskLogs || selectedStudent.reports.taskLogs.length === 0) ? (
@@ -2054,7 +2018,7 @@ function FacultyDashboard() {
                               <div>
                                 <div className="text-[10px] font-bold text-gray-400 uppercase">Manager review details</div>
                                 <p className="text-gray-700 mt-1">{review?.reviewDetails || 'N/A'}</p>
-                                {review && (review.q1OverallPerformance || review.q2LikelyToHire) && (
+                                {review && (review.q1OverallPerformance > 0 || review.q2LikelyToHire > 0) && (
                                   <div className="mt-2 text-xs font-bold text-[#B21B1C] flex gap-4">
                                     <span>★ Performance: {review.q1OverallPerformance}/5</span>
                                     <span>★ Hire Likelihood: {review.q2LikelyToHire}/5</span>
@@ -2245,9 +2209,7 @@ function FacultyDashboard() {
                       { label: 'Offer Letter link', key: 'offerLetterUrl' },
                       { label: 'Start Date', key: 'startDate' },
                       { label: 'End Date', key: 'endDate' },
-                      ...(selectedStudent?.student.sourceOfInternship !== 'Self Sourced' ? [
-                        { label: 'Frequency', key: 'frequency' }
-                      ] : []),
+                      { label: 'Frequency', key: 'frequency' },
                       { label: 'Manager Name', key: 'managerName' },
                       { label: 'Manager Designation', key: 'managerDesignation' },
                       { label: 'Manager Email', key: 'managerEmail' },

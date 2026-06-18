@@ -129,7 +129,7 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
 
     let devManagerLink: string | undefined = undefined;
     // 10. Manager account setup
-    if (data.managerEmail && !data.managerProvidedDetailsLater && data.sourceOfInternship !== 'Self Sourced') {
+    if (data.managerEmail && !data.managerProvidedDetailsLater) {
       const mgrEmail = data.managerEmail.toLowerCase().trim();
       const existingMgr = await findUserByEmail(mgrEmail);
       if (!existingMgr) {

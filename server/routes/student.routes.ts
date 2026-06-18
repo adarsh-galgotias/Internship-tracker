@@ -203,7 +203,7 @@ router.put('/resubmit', async (req: AuthenticatedRequest, res: Response) => {
         Updated_By: 'Student', Updated_At: getISTTimestamp()
       }, 'Student_ID', studentId, !!managerRow);
 
-      if (studentRow.sourceOfInternship === 'Campus Placement' && emailClean) {
+      if (emailClean) {
         const { findUserByEmail, createUserAccount, storePasswordResetToken } = await import('../services/db.service');
         const { hashPassword, generateResetToken } = await import('../services/auth.service');
         const { sendManagerSetupEmail, getBaseUrl } = await import('../services/email.service');
@@ -374,9 +374,9 @@ router.post('/manager', async (req: AuthenticatedRequest, res: Response) => {
     const { hashPassword, generateResetToken } = await import('../services/auth.service');
     const { sendManagerSetupEmail, getBaseUrl } = await import('../services/email.service');
 
-    const isSelfSourced = studentRow?.sourceOfInternship === 'Self Sourced';
+    
     const existingMgr = await findUserByEmail(emailClean);
-    if (!existingMgr && !isSelfSourced) {
+    if (!existingMgr) {
       const managerId = crypto.randomUUID();
       const placeholderHash = await hashPassword(crypto.randomBytes(16).toString('hex'));
 
