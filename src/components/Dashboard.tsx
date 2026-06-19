@@ -1496,7 +1496,32 @@ function FacultyDashboard() {
 
   const handleEvalSubmit = async () => {
     if (!selectedStudent || !evalRecordToEvaluate) return;
-    setIsEvaluating(true);
+
+    // 1. CHOOSE STATUS VALIDATION
+    if (!evalStatus) {
+      alert("Please select whether to Approve or Reject before submitting.");
+      return; // Stops execution immediately!
+    }
+
+    // 2. STRICT EMPTYNESS CHECK FOR MARKS AWARDED
+    // (Converting value to string and running .trim() blocks single blank space inputs)
+    if (evalMarks === undefined || evalMarks === null || evalMarks.toString().trim() === '') {
+      alert("Marks Awarded is a mandatory field. Please enter a value.");
+      return; // Stops execution immediately!
+    }
+
+    // 3. MIN/MAX RANGE VALIDATION FOR MARKS (0 to 100)
+    const numericalScore = Number(evalMarks);
+    if (isNaN(numericalScore) || numericalScore < 0 || numericalScore > 100) {
+      alert("Please enter a valid evaluation score between 0 and 100.");
+      return; // Stops execution immediately!
+    }
+
+    // 4. STRICT EMPTYNESS CHECK FOR FACULTY FEEDBACK
+    if (!evalFeedback || evalFeedback.trim() === '') {
+      alert("Faculty Feedback is required. Please provide detailed commentary.");
+      return; // Stops execution immediately!
+    }
     try {
       const res = await authFetch('/api/faculty/evaluate-final-report', {
         method: 'POST',
@@ -2288,7 +2313,7 @@ function FacultyDashboard() {
                   placeholder="e.g. 85"
                   value={evalMarks}
                   onChange={e => setEvalMarks(e.target.value)}
-                  required={evalStatus === 'Approved'}
+                  required
                 />
               </div>
 

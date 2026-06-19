@@ -333,6 +333,7 @@ router.post('/login', authLimiter, async (req: Request, res: Response) => {
 router.get('/verify-email', authLimiter, async (req: Request, res: Response) => {
   try {
     const { token } = req.query;
+    console.log('Received token:', req.query.token);
     if (!token || typeof token !== 'string') {
       return res.status(400).json({
         success: false,
@@ -341,6 +342,8 @@ router.get('/verify-email', authLimiter, async (req: Request, res: Response) => 
     }
 
     const userId = await verifyEmailToken(token);
+
+    console.log(userId);
     if (!userId) {
       return res.status(400).json({
         success: false,

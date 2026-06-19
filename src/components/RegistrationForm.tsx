@@ -411,7 +411,7 @@ export default function RegistrationForm() {
 
             <Input label="Section *" placeholder="e.g. A, B, C" value={formData.section || ''} onChange={e => setFormData({ ...formData, section: e.target.value })} error={errors.section} />
             
-            {formData.rollNo?.toLowerCase().includes('gsob') && (
+            {!formData.rollNo?.toLowerCase().includes('gsob') && (
               <div className="sm:col-span-2">
                 <Select 
                   label="Academic Specialisation *" 
