@@ -90,8 +90,10 @@ export default function RegistrationForm() {
   const validate = () => {
     const newErrors: Record<string, string> = {};
 
+    // Basic validations
     if (!formData.name?.trim()) newErrors.name = 'Full Name is required';
     if (!formData.rollNo?.trim()) newErrors.rollNo = 'Roll Number is required';
+    
     if (!formData.email?.trim()) {
       newErrors.email = 'Email is required';
     } else if (!isValidEmail(formData.email)) {
@@ -109,10 +111,21 @@ export default function RegistrationForm() {
     if (!formData.section?.trim()) newErrors.section = 'Section is required';
     
     // Checked if roll number includes 'gsob' to require specialisation safely without mutating state
-    if (formData.rollNo?.toLowerCase().includes('gsob')) {
-      if (!formData.specialisation) {
+    const isGsobStudent = formData.rollNo ? formData.rollNo.toLowerCase().includes('gsob') : false;
+
+    if (isGsobStudent) {
+      // Agar student GSOB hai, toh strictly check karo
+      if (!formData.specialisation || !formData.specialisation.trim()) {
         newErrors.specialisation = 'Specialisation is required';
       }
+    } else {
+      // Agar GSOB nahi hai, toh newErrors mein specialisation daalo hi mat
+      // Aur sath hi main React state se purana bacha-kucha error bhi delete kar do
+      setErrors(prev => {
+        const copy = { ...prev };
+        delete copy.specialisation;
+        return copy;
+      });
     }
 
     if (!formData.password) {
@@ -193,6 +206,7 @@ export default function RegistrationForm() {
 
     setErrors(newErrors);
 
+    // Modal validation check
     if (Object.keys(newErrors).length > 0) {
       const fieldMapping: Record<string, string> = {
         name: 'Student Full Name',
@@ -239,13 +253,16 @@ export default function RegistrationForm() {
     }
   };
 
-  const confirmSubmit = async () => {
+ const confirmSubmit = async () => {
     setIsSaving(true);
     setRegistrationError(null);
 
-    // Map offerLetter to offerLetterUrl for backend compatibility
+    // CHANGE 1: Agar specialisation khali hai, toh backend ko 'N/A' bhej do taaki required check fail na ho
+    const finalSpecialisation = formData.specialisation?.trim() || 'N/A';
+
     const payload = {
       ...formData,
+      specialisation: finalSpecialisation,
       offerLetterUrl: formData.offerLetter
     };
 
@@ -260,7 +277,16 @@ export default function RegistrationForm() {
 
       if (!response.ok) {
         if (result.errors && Array.isArray(result.errors)) {
-          setValidationErrorsForModal(result.errors);
+          // CHANGE 2: Backend agar galti se specialisation ka error bhejta hai, toh use filter out (delete) kar do
+          const filteredBackendErrors = result.errors.filter(
+            (err: string) => !err.toLowerCase().includes('specialisation')
+          );
+          
+          if (filteredBackendErrors.length > 0) {
+            setValidationErrorsForModal(filteredBackendErrors);
+          } else {
+            setRegistrationError('An unexpected server error occurred.');
+          }
           setShowConfirm(false);
           return;
         }
@@ -396,25 +422,25 @@ export default function RegistrationForm() {
         <div className="bg-white border border-gray-100 p-6 sm:p-8 rounded-xl shadow-sm space-y-6">
           <h2 className="text-xl font-bold text-gray-900 border-b border-gray-100 pb-3">Personal & Academic Details</h2>
           <div className="grid grid-cols-1 gap-y-6 gap-x-8 sm:grid-cols-2">
-            <Input label="Student Full Name *" placeholder="e.g. Alex Henderson" value={formData.name || ''} onChange={e => setFormData({ ...formData, name: e.target.value })} error={errors.name} />
-            <Input label="Roll Number *" placeholder="e.g. 21GSOB1010025" value={formData.rollNo || ''} onChange={e => setFormData({ ...formData, rollNo: e.target.value })} error={errors.rollNo} />
-            <Input label="Student Email *" type="email" placeholder="student@university.edu" value={formData.email || ''} onChange={e => setFormData({ ...formData, email: e.target.value })} error={errors.email} />
-            <Input label="Student Mobile Number *" type="tel" placeholder="e.g. 9876543210 (10-digit)" value={formData.mobile || ''} onChange={e => setFormData({ ...formData, mobile: e.target.value })} error={errors.mobile} />
+            <Input label="Student Full Name *" placeholder="e.g. Alex Henderson" value={formData.name || ''} onChange={e => setFormData({ ...formData, name: e.target.value })} error={errors.name} disabled={!!localStorage.getItem('sso_name')}/>
+            <Input label="Roll Number *" placeholder="e.g. 21GSOB1010025" value={formData.rollNo || ''} onChange={e => setFormData({ ...formData, rollNo: e.target.value })} error={errors.rollNo} disabled={!!localStorage.getItem('sso_rollNo')}/>
+            <Input label="Student Email *" type="email" placeholder="student@university.edu" value={formData.email || ''} onChange={e => setFormData({ ...formData, email: e.target.value })} error={errors.email} disabled={!!localStorage.getItem('sso_email')}/>
+            <Input label="Student Mobile Number *" type="tel" placeholder="e.g. 9876543210 (10-digit)" value={formData.mobile || ''} onChange={e => setFormData({ ...formData, mobile: e.target.value })} error={errors.mobile} disabled={!!localStorage.getItem('sso_phone')}/>
             
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Select label="Source of Internship *" value={formData.sourceOfInternship} onChange={e => setFormData({ ...formData, sourceOfInternship: e.target.value as any })} options={[{ value: 'Campus Placement', label: 'Campus Placement' }, { value: 'Self Sourced', label: 'Self Sourced' }]} error={errors.sourceOfInternship} />
               <div className="hidden sm:block"></div>
-              <Input label="Program *"  placeholder="e.g. Bachelor of Business Administration" value={formData.program || ''} onChange={e => setFormData({ ...formData, program: e.target.value })} error={errors.program} />
+              <Input label="Program *"  placeholder="e.g. Bachelor of Business Administration" value={formData.program || ''} onChange={e => setFormData({ ...formData, program: e.target.value })} error={errors.program} disabled={!!localStorage.getItem('sso_program')}/>
               {/* <Select label="Program *" value={formData.program} onChange={e => setFormData({ ...formData, program: e.target.value as any })} options={[{ value: 'BBA', label: 'BBA' }, { value: 'MBA', label: 'MBA' }]} error={errors.program} /> */}
-              <Select label="Year of Admission *" value={formData.admissionYear} onChange={e => setFormData({ ...formData, admissionYear: e.target.value })} options={admissionYearOptions} error={errors.admissionYear} />
+              <Select label="Year of Admission *" value={formData.admissionYear} onChange={e => setFormData({ ...formData, admissionYear: e.target.value })} options={admissionYearOptions} error={errors.admissionYear} disabled={!!localStorage.getItem('sso_admissionYear')}/>
             </div>
 
-            <Input label="Section *" placeholder="e.g. A, B, C" value={formData.section || ''} onChange={e => setFormData({ ...formData, section: e.target.value })} error={errors.section} />
+            <Input label="Section *" placeholder="e.g. A, B, C" value={formData.section || ''} onChange={e => setFormData({ ...formData, section: e.target.value })} error={errors.section} disabled={!!localStorage.getItem('sso_section')}/>
             
-            {!formData.rollNo?.toLowerCase().includes('gsob') && (
+           {formData.rollNo?.toLowerCase().includes('gsob') && (
               <div className="sm:col-span-2">
                 <Select 
-                  label="Academic Specialisation *" 
+                  label="Academic Specialisation " 
                   value={formData.specialisation} 
                   onChange={e => setFormData((prev: any) => ({ ...prev, specialisation: e.target.value }))} 
                   options={specialisations} 
@@ -424,7 +450,6 @@ export default function RegistrationForm() {
             )}
           </div>
         </div>
-
         {/* Section 2: Account Password */}
         <div className="bg-white border border-gray-100 p-6 sm:p-8 rounded-xl shadow-sm space-y-6">
           <h2 className="text-xl font-bold text-gray-900 border-b border-gray-100 pb-3">Security Credentials</h2>

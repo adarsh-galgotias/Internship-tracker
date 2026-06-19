@@ -174,9 +174,6 @@ function Layout() {
         }).join(''));
 
         const decodedData = JSON.parse(jsonPayload);
-
-        console.log(decodedData);
-      
         if (decodedData && decodedData.email) {
           // Temporary local storage entries for prefilling
           localStorage.setItem('sso_email', decodedData.email);

@@ -711,8 +711,6 @@ router.get('/moodle', async (req, res) => {
     const address = decodedMoodleUser.address;
     const program = decodedMoodleUser.program;
     const admissionYear = "20" + decodedMoodleUser.username.slice(0, 2);
-
-    console.log(address);
     
     console.log(`🔍 Checking user in Database: ${email}`);
 
