@@ -586,11 +586,23 @@ export async function storeVerificationToken(token: string, userId: string, emai
 }
 
 export async function verifyEmailToken(token: string): Promise<string | null> {
-  const row = await prisma.emailVerification.findFirst({
-    where: { token, used: false, expiresAt: { gt: new Date() } }
+  // 1. Update the token ONLY if it matches all criteria in a single atomic step
+  const updateResult = await prisma.emailVerification.updateMany({
+    where: { token, used: false, expiresAt: { gt: new Date() } },
+    data: { used: true }
   });
+
+  // 2. If count is 0, the token was either invalid, expired, or already used by request #1
+  if (updateResult.count === 0) {
+    // Optional check: if it was just used, fetch the row anyway to return the userId
+    const existing = await prisma.emailVerification.findUnique({ where: { token } });
+    return existing ? existing.userId : null;
+  }
+
+  // 3. This block only executes for the absolute first request that won the race
+  const row = await prisma.emailVerification.findUnique({ where: { token } });
   if (!row) return null;
-  await prisma.emailVerification.update({ where: { token }, data: { used: true } });
+
   syncToSheet('Email_Verification', { Used: 'TRUE' }, 'Token', token, true);
   return row.userId;
 }
