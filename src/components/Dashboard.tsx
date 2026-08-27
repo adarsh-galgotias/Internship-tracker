@@ -8,19 +8,19 @@ import { jsPDF } from 'jspdf';
 // Helper function to safely parse dates regardless of YYYY-MM-DD or DD-MM-YYYY format
 function parseSafeDate(dateStr: any): Date {
   if (!dateStr) return new Date();
-  
+
   if (dateStr instanceof Date) {
     return isNaN(dateStr.getTime()) ? new Date() : dateStr;
   }
-  
+
   const str = String(dateStr).trim();
-  
+
   // Try native parsing first
   let parsed = new Date(str);
   if (!isNaN(parsed.getTime())) {
     return parsed;
   }
-  
+
   // Handle Indian format DD-MM-YYYY or DD/MM/YYYY
   const parts = str.split(/[-/]/);
   if (parts.length === 3) {
@@ -33,7 +33,7 @@ function parseSafeDate(dateStr: any): Date {
       if (!isNaN(parsed.getTime())) {
         return parsed;
       }
-    } 
+    }
     // If the year is the first component (YYYY-MM-DD)
     else if (parts[0].length === 4) {
       const year = parseInt(parts[0], 10);
@@ -45,7 +45,7 @@ function parseSafeDate(dateStr: any): Date {
       }
     }
   }
-  
+
   return new Date();
 }
 
@@ -285,7 +285,7 @@ function MyActivityLog() {
 export default function Dashboard() {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
-  
+
   if (!user) return null;
 
   // Render dashboard based on role
@@ -314,17 +314,17 @@ export default function Dashboard() {
 function StudentDashboard() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  
+
   const [profile, setProfile] = useState<StudentJoinedData | null>(null);
   const [reports, setReports] = useState<StudentReports>({ taskLogs: [], reviews: [] });
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  
+
   // Manager Deferred Assignment
   const [showManagerUpdate, setShowManagerUpdate] = useState(false);
   const [isUpdatingManager, setIsUpdatingManager] = useState(false);
   const [updatedManager, setUpdatedManager] = useState({ name: '', desig: '', email: '', phone: '' });
-  
+
   // Resubmission (If Rejected)
   const [isResubmitting, setIsResubmitting] = useState(false);
   const [resubmittingFields, setResubmittingFields] = useState<Record<string, string>>({});
@@ -342,7 +342,7 @@ function StudentDashboard() {
       setFinalReportError('Please provide a valid URL for your final report.');
       return;
     }
-    
+
     setIsSubmittingFinalReport(true);
     setFinalReportError(null);
     try {
@@ -353,7 +353,7 @@ function StudentDashboard() {
       });
       const result = await res.json();
       if (!res.ok) throw new Error(result.message || 'Submission failed');
-      
+
       // Refresh profile to see attempts
       await fetchStudentProfile();
       setFinalReportUrl('');
@@ -368,16 +368,16 @@ function StudentDashboard() {
     try {
       setIsLoading(true);
       setError(null);
-      
+
       const res = await authFetch('/api/student/profile');
       if (!res.ok) {
         throw new Error(`Profile fetch failed: ${res.statusText}`);
       }
-      
+
       const result = await res.json();
       if (result.success && result.data) {
         setProfile(result.data);
-        
+
         // Initialize resubmission fields if status is Rejected
         if (result.data.student.registrationStatus === 'Rejected' && result.data.verification) {
           const init: Record<string, string> = {};
@@ -389,7 +389,7 @@ function StudentDashboard() {
       } else {
         throw new Error(result.message || 'Failed to retrieve profile data.');
       }
-      
+
       const repRes = await authFetch('/api/student/reports');
       if (repRes.ok) {
         const repResult = await repRes.json();
@@ -532,12 +532,12 @@ function StudentDashboard() {
       const step = student.reportingFrequency === 'Weekly' ? 7 : 14;
       const end = parseSafeDate(student.endDate);
       let currentStart = parseSafeDate(student.startDate);
-      
+
       // If either date is invalid, or start is after end, return empty slots to avoid errors
       if (isNaN(currentStart.getTime()) || isNaN(end.getTime()) || currentStart > end) {
         return slots;
       }
-      
+
       let i = 1;
       let iterations = 0;
       const maxIterations = 150; // Safety guard: max 150 cycles (about 3 years)
@@ -546,7 +546,7 @@ function StudentDashboard() {
         iterations++;
         const currentEnd = addDays(currentStart, step - 1);
         const slotEnd = currentEnd > end ? end : currentEnd;
-        
+
         let dateRangeStr = '';
         try {
           dateRangeStr = `${format(currentStart, 'MMM dd, yyyy')} - ${format(slotEnd, 'MMM dd, yyyy')}`;
@@ -554,7 +554,7 @@ function StudentDashboard() {
           console.error("Date formatting error in generateReportSlots:", fmtErr);
           dateRangeStr = `${currentStart.toLocaleDateString()} - ${slotEnd.toLocaleDateString()}`;
         }
-        
+
         const task = reports?.taskLogs?.find(t => Number(t.reportNumber) === i);
         const review = reports?.reviews?.find(r => Number(r.reportNumber) === i);
         slots.push({ number: i, dateRange: dateRangeStr, task, review });
@@ -675,7 +675,7 @@ function StudentDashboard() {
       // Row 5: Faculty Sign-off Status
       pdf.setFont("Helvetica", "bold");
       pdf.text("Faculty Sign-off:", leftCol, y);
-      
+
       const isSignOffCompleted = student.finalSignOff === 'completed';
       if (isSignOffCompleted) {
         pdf.setTextColor(16, 124, 65); // Green color #107C41
@@ -684,7 +684,7 @@ function StudentDashboard() {
       }
       pdf.setFont("Helvetica", "bold");
       pdf.text(isSignOffCompleted ? "Completed" : "Pending", leftCol + 30, y);
-      
+
       // Reset color
       pdf.setTextColor(60, 60, 60);
       y += 10;
@@ -901,7 +901,7 @@ function StudentDashboard() {
 
   return (
     <div className="w-full relative p-4 sm:p-10 lg:p-12 print:p-0 bg-white">
-      
+
       {/* Mandatory Manager Details Request Modal */}
       {(isManagerMandatory || showManagerUpdate) && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-md flex items-center justify-center z-50 p-4 print:hidden">
@@ -913,17 +913,17 @@ function StudentDashboard() {
               Manager Details Required
             </h3>
             <p className="text-sm text-gray-600 mb-6 leading-relaxed">
-              {isManagerMandatory 
+              {isManagerMandatory
                 ? "It has been 4 or more days since your start date. To maintain logs, you must configure your reporting manager details."
                 : "Enter manager details below to proceed. An invitation will be sent automatically."}
             </p>
-            
+
             <div className="space-y-4">
-              <Input label="Manager Name" value={updatedManager.name} onChange={e => setUpdatedManager({...updatedManager, name: e.target.value})} placeholder="e.g. Dr. John Doe" />
-              <Input label="Manager Designation" value={updatedManager.desig} onChange={e => setUpdatedManager({...updatedManager, desig: e.target.value})} placeholder="e.g. Principal Lead Architect" />
-              <Input label="Manager Email" type="email" value={updatedManager.email} onChange={e => setUpdatedManager({...updatedManager, email: e.target.value})} placeholder="e.g. manager@company.com" />
-              <Input label="Manager Indian Phone" value={updatedManager.phone} onChange={e => setUpdatedManager({...updatedManager, phone: e.target.value})} placeholder="e.g. 9876543210 (10-digits)" />
-              
+              <Input label="Manager Name" value={updatedManager.name} onChange={e => setUpdatedManager({ ...updatedManager, name: e.target.value })} placeholder="e.g. Dr. John Doe" />
+              <Input label="Manager Designation" value={updatedManager.desig} onChange={e => setUpdatedManager({ ...updatedManager, desig: e.target.value })} placeholder="e.g. Principal Lead Architect" />
+              <Input label="Manager Email" type="email" value={updatedManager.email} onChange={e => setUpdatedManager({ ...updatedManager, email: e.target.value })} placeholder="e.g. manager@company.com" />
+              <Input label="Manager Indian Phone" value={updatedManager.phone} onChange={e => setUpdatedManager({ ...updatedManager, phone: e.target.value })} placeholder="e.g. 9876543210 (10-digits)" />
+
               <div className="flex gap-4 pt-4">
                 {!isManagerMandatory && (
                   <Button variant="secondary" className="flex-1" onClick={() => setShowManagerUpdate(false)}>Cancel</Button>
@@ -1045,7 +1045,7 @@ function StudentDashboard() {
                 </button>
               )}
             </div>
-            
+
             {!manager || !manager.detailsProvided ? (
               <div className="mt-2 space-y-3">
                 <p className="text-xs text-red-600 font-semibold leading-relaxed bg-red-50/50 p-3 rounded-lg border border-red-100/50">
@@ -1213,11 +1213,11 @@ function StudentDashboard() {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-4">
                       <div className="space-y-1">
                         <h5 className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Core Task Log</h5>
-                        <p className="text-sm text-gray-700 whitespace-pre-wrap leading-relaxed">{slot.task.taskDetails}</p>
+                        <p className="text-sm text-gray-700 whitespace-pre-wrap break-words leading-relaxed">{slot.task.taskDetails}</p>
                       </div>
                       <div className="space-y-1">
                         <h5 className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Performance Evaluation</h5>
-                        <p className="text-sm text-gray-700 whitespace-pre-wrap leading-relaxed">{slot.review?.reviewDetails}</p>
+                        <p className="text-sm text-gray-700 whitespace-pre-wrap break-words leading-relaxed">{slot.review?.reviewDetails}</p>
                         {slot.review && (slot.review.q1OverallPerformance > 0 || slot.review.q2LikelyToHire > 0) && (
                           <div className="mt-4 pt-2 border-t border-gray-100 flex flex-wrap gap-4 text-xs font-semibold text-gray-600">
                             <div>★ Performance Rating: {slot.review.q1OverallPerformance}/5</div>
@@ -1263,13 +1263,13 @@ function StudentDashboard() {
         </div>
         <div className="p-6 sm:p-8 space-y-6">
           <p className="text-sm text-gray-600 leading-relaxed">Submit your comprehensive final internship report in PDF format for faculty evaluation. You are allowed up to 3 attempts.</p>
-          
+
           {reports.finalEvaluations && reports.finalEvaluations.length > 0 && (() => {
             const approvedIdx = reports.finalEvaluations.findIndex((e: any) => e.status === 'Approved' || e.status === 'completed');
             const featuredIdx = approvedIdx !== -1 ? approvedIdx : reports.finalEvaluations.length - 1;
             const featuredRecord = reports.finalEvaluations[featuredIdx];
             const olderRecords = reports.finalEvaluations.filter((_: any, idx: number) => idx !== featuredIdx);
-            
+
             return (
               <div className="space-y-4">
                 <div className="space-y-2">
@@ -1280,13 +1280,12 @@ function StudentDashboard() {
                     <div>
                       <div className="font-semibold text-sm text-gray-900 font-sans">
                         Attempt {featuredRecord.attemptNumber}
-                        <span className={`ml-2 text-[10px] px-2 py-0.5 rounded uppercase font-bold tracking-wider ${
-                          featuredRecord.status === 'Approved' || featuredRecord.status === 'completed'
+                        <span className={`ml-2 text-[10px] px-2 py-0.5 rounded uppercase font-bold tracking-wider ${featuredRecord.status === 'Approved' || featuredRecord.status === 'completed'
                             ? 'bg-green-100 text-green-800 border border-green-200'
                             : featuredRecord.status === 'Rejected'
                               ? 'bg-red-100 text-red-800 border border-red-200'
                               : 'bg-yellow-100 text-yellow-800 border border-yellow-200'
-                        }`}>
+                          }`}>
                           {featuredRecord.status}
                         </span>
                         {approvedIdx === -1 && (
@@ -1332,13 +1331,12 @@ function StudentDashboard() {
                           <div>
                             <div className="font-semibold text-sm text-gray-900">
                               Attempt {evalRecord.attemptNumber}
-                              <span className={`ml-2 text-[10px] px-2 py-0.5 rounded uppercase font-bold tracking-wider ${
-                                evalRecord.status === 'Approved' || evalRecord.status === 'completed'
+                              <span className={`ml-2 text-[10px] px-2 py-0.5 rounded uppercase font-bold tracking-wider ${evalRecord.status === 'Approved' || evalRecord.status === 'completed'
                                   ? 'bg-green-100 text-green-800 border border-green-200'
                                   : evalRecord.status === 'Rejected'
                                     ? 'bg-red-100 text-red-800 border border-red-200'
                                     : 'bg-yellow-100 text-yellow-800 border border-yellow-200'
-                              }`}>
+                                }`}>
                                 {evalRecord.status}
                               </span>
                               <span className="ml-2 text-[10px] px-2 py-0.5 rounded uppercase font-bold tracking-wider bg-gray-100 text-gray-400 border border-gray-200">
@@ -1372,33 +1370,33 @@ function StudentDashboard() {
             );
           })()}
 
-          {(!reports.finalEvaluations || reports.finalEvaluations.length < 3) && (!reports.finalEvaluations?.some((e:any) => e.status === 'Approved' || e.status === 'completed')) && (
-             <form onSubmit={handleFinalReportSubmit} className="mt-6 space-y-4 pt-6 border-t border-gray-100">
-               <h3 className="text-xs font-bold text-gray-900 uppercase tracking-wider">Submit New Report</h3>
-               <Input 
-                 label="Final Report Drive/Shareable Link *" 
-                 type="url"
-                 placeholder="https://drive.google.com/file/d/..."
-                 value={finalReportUrl}
-                 onChange={(e) => setFinalReportUrl(e.target.value)}
-                 required
-               />
-               <p className="text-xs text-gray-500 leading-relaxed">
-                 <span className="font-semibold text-gray-700">💡 Important Tip:</span> Please upload your PDF report to your personal Google Drive, set link sharing settings so that "Anyone with the link can view", and paste that link above.
-               </p>
-               {finalReportError && <p className="text-xs font-semibold text-red-500">{finalReportError}</p>}
-               <Button type="submit" isLoading={isSubmittingFinalReport}>Submit Final Report</Button>
-             </form>
+          {(!reports.finalEvaluations || reports.finalEvaluations.length < 3) && (!reports.finalEvaluations?.some((e: any) => e.status === 'Approved' || e.status === 'completed')) && (
+            <form onSubmit={handleFinalReportSubmit} className="mt-6 space-y-4 pt-6 border-t border-gray-100">
+              <h3 className="text-xs font-bold text-gray-900 uppercase tracking-wider">Submit New Report</h3>
+              <Input
+                label="Final Report Drive/Shareable Link *"
+                type="url"
+                placeholder="https://drive.google.com/file/d/..."
+                value={finalReportUrl}
+                onChange={(e) => setFinalReportUrl(e.target.value)}
+                required
+              />
+              <p className="text-xs text-gray-500 leading-relaxed">
+                <span className="font-semibold text-gray-700">💡 Important Tip:</span> Please upload your PDF report to your personal Google Drive, set link sharing settings so that "Anyone with the link can view", and paste that link above.
+              </p>
+              {finalReportError && <p className="text-xs font-semibold text-red-500">{finalReportError}</p>}
+              <Button type="submit" isLoading={isSubmittingFinalReport}>Submit Final Report</Button>
+            </form>
           )}
 
-          {reports.finalEvaluations?.some((e:any) => e.status === 'Approved' || e.status === 'completed') && (
+          {reports.finalEvaluations?.some((e: any) => e.status === 'Approved' || e.status === 'completed') && (
             <div className="mt-4 p-4 bg-green-50 border border-green-200 text-green-800 rounded-lg text-sm font-semibold flex items-start gap-3">
               <svg className="w-5 h-5 text-green-600 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
               <div>Your final internship report has been approved. No further submissions are required.</div>
             </div>
           )}
-          
-          {reports.finalEvaluations?.length >= 3 && !reports.finalEvaluations?.some((e:any) => e.status === 'Approved' || e.status === 'completed') && (
+
+          {reports.finalEvaluations?.length >= 3 && !reports.finalEvaluations?.some((e: any) => e.status === 'Approved' || e.status === 'completed') && (
             <div className="mt-4 p-4 bg-red-50 border border-red-200 text-red-800 rounded-lg text-sm font-semibold flex items-start gap-3">
               <svg className="w-5 h-5 text-red-600 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
               <div>You have reached the maximum number of attempts (3). Please contact your faculty advisor for next steps.</div>
@@ -1415,14 +1413,14 @@ function StudentDashboard() {
 // ──────────────────────────────────────────────────────────────────────────────
 function FacultyDashboard() {
   const { user } = useAuth();
-  
+
   const [assignedStudents, setAssignedStudents] = useState<StudentJoinedData[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  
+
   // Modals
   const [selectedStudent, setSelectedStudent] = useState<StudentJoinedData | null>(null);
   const [showVerifyModal, setShowVerifyModal] = useState(false);
-  
+
   // Verification inputs
   const [verifyStatus, setVerifyStatus] = useState<'Approved' | 'Rejected'>('Approved');
   const [rejectedFields, setRejectedFields] = useState<string[]>([]);
@@ -1460,14 +1458,14 @@ function FacultyDashboard() {
         iterations++;
         const currentEnd = addDays(currentStart, step - 1);
         const slotEnd = currentEnd > end ? end : currentEnd;
-        
+
         let dateRangeStr = '';
         try {
           dateRangeStr = `${format(currentStart, 'MMM dd, yyyy')} - ${format(slotEnd, 'MMM dd, yyyy')}`;
         } catch (fmtErr) {
           dateRangeStr = `${currentStart.toLocaleDateString()} - ${slotEnd.toLocaleDateString()}`;
         }
-        
+
         const task = stdData.reports?.taskLogs?.find(t => Number(t.reportNumber) === i);
         const review = stdData.reports?.reviews?.find(r => Number(r.reportNumber) === i);
         slots.push({ number: i, dateRange: dateRangeStr, task, review });
@@ -1711,7 +1709,7 @@ function FacultyDashboard() {
 
   return (
     <div className="w-full relative p-4 sm:p-10 lg:p-12 bg-white">
-      
+
       {/* Faculty Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end mb-8 border-b border-gray-200 pb-6 gap-4">
         <div>
@@ -1786,11 +1784,10 @@ function FacultyDashboard() {
               <button
                 key={status}
                 onClick={() => setSignOffFilter(status)}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  signOffFilter === status
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${signOffFilter === status
                     ? 'bg-[#B21B1C] text-white shadow-sm'
                     : 'bg-white border border-gray-200 text-gray-600 hover:bg-gray-100'
-                }`}
+                  }`}
               >
                 {status}
               </button>
@@ -1804,11 +1801,10 @@ function FacultyDashboard() {
               <button
                 key={source}
                 onClick={() => setSourceFilter(source)}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  sourceFilter === source
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${sourceFilter === source
                     ? 'bg-[#B21B1C] text-white shadow-sm'
                     : 'bg-white border border-gray-200 text-gray-600 hover:bg-gray-100'
-                }`}
+                  }`}
               >
                 {source}
               </button>
@@ -1838,11 +1834,11 @@ function FacultyDashboard() {
                   if (signOffFilter === 'Completed') return s.student.finalSignOff === 'completed';
                   return true;
                 })
-                .filter(s => {
-                  if (sourceFilter === 'Campus Placement') return s.student.sourceOfInternship === 'Campus Placement';
-                  if (sourceFilter === 'Self Sourced') return s.student.sourceOfInternship === 'Self Sourced';
-                  return true;
-                });
+                  .filter(s => {
+                    if (sourceFilter === 'Campus Placement') return s.student.sourceOfInternship === 'Campus Placement';
+                    if (sourceFilter === 'Self Sourced') return s.student.sourceOfInternship === 'Self Sourced';
+                    return true;
+                  });
 
                 if (filtered.length === 0) {
                   return (
@@ -1875,7 +1871,7 @@ function FacultyDashboard() {
                           {(s.student.registrationStatus === 'Pending' || s.student.registrationStatus === 'Review_Pending') && (
                             <span className="px-2 py-0.5 bg-yellow-50 text-yellow-700 border border-yellow-200 rounded text-[10px] font-bold uppercase">Pending Review</span>
                           )}
-                          
+
                           {s.student.finalSignOff === 'completed' ? (
                             <span className="px-2 py-0.5 bg-green-50 text-green-700 border border-green-200 rounded text-[10px] font-bold uppercase">Faculty Sign-off: Completed</span>
                           ) : (
@@ -1897,7 +1893,7 @@ function FacultyDashboard() {
                               Sign Off
                             </Button>
                           ) : progressPercent === 100 ? (
-                            <Button disabled className="px-3 py-1.5 text-xs font-bold bg-gray-200 text-gray-400 cursor-not-allowed" onClick={() => {}}>
+                            <Button disabled className="px-3 py-1.5 text-xs font-bold bg-gray-200 text-gray-400 cursor-not-allowed" onClick={() => { }}>
                               Internship report submission pending
                             </Button>
                           ) : null
@@ -1923,9 +1919,9 @@ function FacultyDashboard() {
               <h3 className="text-base font-black text-gray-900 uppercase">Student Comprehensive Dossier</h3>
               <button onClick={() => { setSelectedStudent(null); setEditingField(null); }} className="text-gray-400 hover:text-gray-600 text-xl font-bold">×</button>
             </div>
-            
+
             <div className="p-6 overflow-y-auto space-y-8 flex-1">
-              
+
               {/* Profile Details & Field Edits */}
               <div className="space-y-4">
                 <h4 className="text-xs uppercase font-bold text-[#B21B1C] tracking-wider border-b border-gray-100 pb-2">Academic & Internship Details</h4>
@@ -2038,11 +2034,11 @@ function FacultyDashboard() {
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm leading-relaxed">
                               <div>
                                 <div className="text-[10px] font-bold text-gray-400 uppercase">Core Task details</div>
-                                <p className="text-gray-700 mt-1">{log.taskDetails}</p>
+                                <p className="text-gray-700 mt-1 whitespace-pre-wrap break-words">{log.taskDetails}</p>
                               </div>
                               <div>
                                 <div className="text-[10px] font-bold text-gray-400 uppercase">Manager review details</div>
-                                <p className="text-gray-700 mt-1">{review?.reviewDetails || 'N/A'}</p>
+                                <p className="text-gray-700 mt-1 whitespace-pre-wrap break-words">{review?.reviewDetails || 'N/A'}</p>
                                 {review && (review.q1OverallPerformance > 0 || review.q2LikelyToHire > 0) && (
                                   <div className="mt-2 text-xs font-bold text-[#B21B1C] flex gap-4">
                                     <span>★ Performance: {review.q1OverallPerformance}/5</span>
@@ -2082,13 +2078,12 @@ function FacultyDashboard() {
                             <div>
                               <div className="font-semibold text-sm text-gray-900">
                                 Attempt {featuredRecord.attemptNumber}
-                                <span className={`ml-2 text-[10px] px-2 py-0.5 rounded uppercase font-bold tracking-wider ${
-                                  featuredRecord.status === 'Approved' || featuredRecord.status === 'completed'
+                                <span className={`ml-2 text-[10px] px-2 py-0.5 rounded uppercase font-bold tracking-wider ${featuredRecord.status === 'Approved' || featuredRecord.status === 'completed'
                                     ? 'bg-green-100 text-green-800 border border-green-200'
                                     : featuredRecord.status === 'Rejected'
                                       ? 'bg-red-100 text-red-800 border border-red-200'
                                       : 'bg-yellow-100 text-yellow-800 border border-yellow-200'
-                                }`}>
+                                  }`}>
                                   {featuredRecord.status}
                                 </span>
                               </div>
@@ -2139,13 +2134,12 @@ function FacultyDashboard() {
                                   <div>
                                     <div className="font-semibold text-sm text-gray-900">
                                       Attempt {evalRecord.attemptNumber}
-                                      <span className={`ml-2 text-[10px] px-2 py-0.5 rounded uppercase font-bold tracking-wider ${
-                                        evalRecord.status === 'Approved' || evalRecord.status === 'completed'
+                                      <span className={`ml-2 text-[10px] px-2 py-0.5 rounded uppercase font-bold tracking-wider ${evalRecord.status === 'Approved' || evalRecord.status === 'completed'
                                           ? 'bg-green-100 text-green-800 border border-green-200'
                                           : evalRecord.status === 'Rejected'
                                             ? 'bg-red-100 text-red-800 border border-red-200'
                                             : 'bg-yellow-100 text-yellow-800 border border-yellow-200'
-                                      }`}>
+                                        }`}>
                                         {evalRecord.status}
                                       </span>
                                       <span className="ml-2 text-[10px] px-2 py-0.5 rounded uppercase font-bold tracking-wider bg-gray-100 text-gray-400 border border-gray-200">
@@ -2181,7 +2175,7 @@ function FacultyDashboard() {
                 })()}
               </div>
             </div>
-            
+
             <div className="px-6 py-4 border-t border-gray-100 flex justify-end gap-3 shrink-0">
               <Button variant="secondary" onClick={() => { setSelectedStudent(null); setEditingField(null); }}>
                 Close Dossier
@@ -2202,14 +2196,14 @@ function FacultyDashboard() {
               <div>
                 <label className="text-sm font-bold text-gray-800 block mb-2">Action / Status</label>
                 <div className="flex gap-4">
-                  <button 
-                    onClick={() => setVerifyStatus('Approved')} 
+                  <button
+                    onClick={() => setVerifyStatus('Approved')}
                     className={`flex-1 py-3 border font-bold text-sm rounded-lg transition-all ${verifyStatus === 'Approved' ? 'bg-green-50 border-green-600 text-green-700' : 'bg-white border-gray-200 text-gray-600'}`}
                   >
                     ✓ Approve Profile
                   </button>
-                  <button 
-                    onClick={() => setVerifyStatus('Rejected')} 
+                  <button
+                    onClick={() => setVerifyStatus('Rejected')}
                     className={`flex-1 py-3 border font-bold text-sm rounded-lg transition-all ${verifyStatus === 'Rejected' ? 'bg-red-50 border-red-600 text-red-700' : 'bg-white border-gray-200 text-gray-600'}`}
                   >
                     ✗ Flag (Reject) Details
@@ -2288,14 +2282,14 @@ function FacultyDashboard() {
               <div>
                 <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block mb-2">Evaluation Status</label>
                 <div className="flex gap-4">
-                  <button 
-                    onClick={() => setEvalStatus('Approved')} 
+                  <button
+                    onClick={() => setEvalStatus('Approved')}
                     className={`flex-1 py-3 border font-bold text-sm rounded-lg transition-all ${evalStatus === 'Approved' ? 'bg-green-50 border-green-600 text-green-700' : 'bg-white border-gray-200 text-gray-600'}`}
                   >
                     ✓ Approve
                   </button>
-                  <button 
-                    onClick={() => setEvalStatus('Rejected')} 
+                  <button
+                    onClick={() => setEvalStatus('Rejected')}
                     className={`flex-1 py-3 border font-bold text-sm rounded-lg transition-all ${evalStatus === 'Rejected' ? 'bg-red-50 border-red-600 text-red-700' : 'bg-white border-gray-200 text-gray-600'}`}
                   >
                     ✗ Reject
@@ -2332,9 +2326,9 @@ function FacultyDashboard() {
                 <Button variant="secondary" className="flex-1" onClick={() => setShowEvalModal(false)}>
                   Cancel
                 </Button>
-                <Button 
-                  className="flex-1" 
-                  onClick={handleEvalSubmit} 
+                <Button
+                  className="flex-1"
+                  onClick={handleEvalSubmit}
                   isLoading={isEvaluating}
                 >
                   Submit Evaluation
@@ -2353,10 +2347,10 @@ function FacultyDashboard() {
 // ──────────────────────────────────────────────────────────────────────────────
 function ManagerDashboard() {
   const { user } = useAuth();
-  
+
   const [mappedStudents, setMappedStudents] = useState<StudentJoinedData[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  
+
   // Evaluation Modal
   const [selectedStudent, setSelectedStudent] = useState<StudentJoinedData | null>(null);
   const [selectedCycle, setSelectedCycle] = useState<number | null>(null);
@@ -2412,7 +2406,7 @@ function ManagerDashboard() {
         iterations++;
         const currentEnd = addDays(currentStart, step - 1);
         const slotEnd = currentEnd > end ? end : currentEnd;
-        
+
         let dateRangeStr = '';
         try {
           dateRangeStr = `${format(currentStart, 'MMM dd, yyyy')} - ${format(slotEnd, 'MMM dd, yyyy')}`;
@@ -2420,7 +2414,7 @@ function ManagerDashboard() {
           console.error("Date formatting error in generateReportSlotsForStudent:", fmtErr);
           dateRangeStr = `${currentStart.toLocaleDateString()} - ${slotEnd.toLocaleDateString()}`;
         }
-        
+
         const task = stdData.reports?.taskLogs?.find(t => Number(t.reportNumber) === i);
         const review = stdData.reports?.reviews?.find(r => Number(r.reportNumber) === i);
         slots.push({ number: i, dateRange: dateRangeStr, task, review });
@@ -2444,14 +2438,14 @@ function ManagerDashboard() {
     setSelectedCycle(slotNum);
     setSelectedDateRange(dateRange);
     setIsFinal(isFinalCycle);
-    
+
     // Clear form
     setTaskText('');
     setReviewText('');
     setQ1Rating(0);
     setQ2Rating(0);
     setQ3Improvement('');
-    
+
     setShowEvalModal(true);
   };
 
@@ -2527,7 +2521,7 @@ function ManagerDashboard() {
 
   return (
     <div className="w-full relative p-4 sm:p-10 lg:p-12 bg-white">
-      
+
       {/* Manager Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end mb-8 border-b border-gray-200 pb-6 gap-4">
         <div>
@@ -2546,7 +2540,7 @@ function ManagerDashboard() {
             const slots = generateReportSlotsForStudent(stdData);
             return (
               <div key={stdData.student.studentId} className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm">
-                
+
                 {/* Dossier Header Info */}
                 <div className="px-6 py-4 bg-gray-50 border-b border-gray-200 flex flex-col sm:flex-row justify-between sm:items-center gap-4">
                   <div>
@@ -2583,12 +2577,16 @@ function ManagerDashboard() {
                           {slot.task ? (
                             <div className="space-y-3 mt-2 text-xs leading-relaxed text-gray-600 border-t border-gray-100/50 pt-2">
                               <div>
-                                <strong className="text-gray-800 uppercase text-[9px] block">Task log:</strong>
-                                <span className="line-clamp-2">{slot.task.taskDetails}</span>
+                                <strong className="text-gray-800 uppercase text-[9px] block mb-1">Task log:</strong>
+                                <div className="max-h-24 overflow-y-auto pr-1 whitespace-pre-wrap break-words text-gray-700 bg-white/50 p-1.5 rounded border border-gray-100/50">
+                                  {slot.task.taskDetails}
+                                </div>
                               </div>
                               <div>
-                                <strong className="text-gray-800 uppercase text-[9px] block">Performance review:</strong>
-                                <span className="line-clamp-2">{slot.review?.reviewDetails}</span>
+                                <strong className="text-gray-800 uppercase text-[9px] block mb-1">Performance review:</strong>
+                                <div className="max-h-24 overflow-y-auto pr-1 whitespace-pre-wrap break-words text-gray-700 bg-white/50 p-1.5 rounded border border-gray-100/50">
+                                  {slot.review?.reviewDetails}
+                                </div>
                               </div>
                             </div>
                           ) : (
@@ -2597,7 +2595,7 @@ function ManagerDashboard() {
                         </div>
 
                         {!slot.task && (
-                          <Button 
+                          <Button
                             className="mt-6 w-full py-2 text-xs font-bold"
                             onClick={() => handleOpenEval(stdData, slot.number, slot.dateRange, isFinalCycle)}
                           >
@@ -2657,7 +2655,7 @@ function ManagerDashboard() {
               {isFinal && (
                 <div className="pt-4 border-t border-gray-100 space-y-5 animate-in fade-in duration-150">
                   <h4 className="text-xs uppercase font-bold text-[#B21B1C] tracking-wider mb-2">Final Cycle Review (Mandatory)</h4>
-                  
+
                   <div>
                     <label className="text-sm font-bold text-gray-800 block mb-1">Q1) How was the overall performance of the student?</label>
                     {renderStars(q1Rating, setQ1Rating)}
@@ -2701,13 +2699,13 @@ function ManagerDashboard() {
 function AdminDashboard() {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<'overview' | 'students' | 'settings' | 'specialisations' | 'audit' | 'faculty' | 'admins' | 'managers'>('overview');
-  
+
   // States
   const [stats, setStats] = useState<any>(null);
   const [students, setStudents] = useState<StudentDetails[]>([]);
   const [isLoadingStats, setIsLoadingStats] = useState(true);
   const [isLoadingStudents, setIsLoadingStudents] = useState(true);
-  
+
   // Pagination & Filtering
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -2717,11 +2715,11 @@ function AdminDashboard() {
   const [specFilter, setSpecFilter] = useState('');
   const [signOffFilter, setSignOffFilter] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
-  
+
   // Settings
   const [settings, setSettings] = useState<Record<string, string>>({});
   const [isSavingSettings, setIsSavingSettings] = useState(false);
-  
+
   // Specialisations
   const [specialisations, setSpecialisations] = useState<Specialisation[]>([]);
   const [newSpecName, setNewSpecName] = useState('');
@@ -2733,7 +2731,7 @@ function AdminDashboard() {
   const [auditPage, setAuditPage] = useState(1);
   const [auditTotalPages, setAuditTotalPages] = useState(1);
   const [auditSearch, setAuditSearch] = useState('');
-  
+
   // Modals
   const [selectedStudent, setSelectedStudent] = useState<StudentJoinedData | null>(null);
 
@@ -2743,7 +2741,7 @@ function AdminDashboard() {
   const [showAddFacultyModal, setShowAddFacultyModal] = useState(false);
   const [newFaculty, setNewFaculty] = useState({ name: '', email: '', phone: '', specialisation: '' });
   const [isAddingFaculty, setIsAddingFaculty] = useState(false);
-  
+
   // Faculty allocation states
   const [showAllocationModal, setShowAllocationModal] = useState(false);
   const [selectedStudentForAlloc, setSelectedStudentForAlloc] = useState<any | null>(null);
@@ -3219,7 +3217,7 @@ function AdminDashboard() {
 
   return (
     <div className="w-full relative p-4 sm:p-10 lg:p-12 bg-white flex flex-col h-full min-h-[75vh]">
-      
+
       {/* Admin Title */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end mb-6 border-b border-gray-200 pb-4 gap-4">
         <div>
@@ -3323,20 +3321,20 @@ function AdminDashboard() {
 
       {activeTab === 'students' && (
         <div className="space-y-6 animate-in fade-in duration-150">
-          
+
           <div className="flex flex-wrap gap-2 justify-between items-center bg-gray-50 border border-gray-200 p-4 rounded-xl">
             <div>
               <div className="text-sm font-black text-gray-700 uppercase">Bulk Roster Operations</div>
               <p className="text-[10px] font-semibold text-gray-500 mt-0.5">Import or export student list, allocations and template CSV files</p>
             </div>
             <div className="flex flex-wrap gap-2 items-center">
-              <button 
+              <button
                 onClick={() => handleDownloadTemplate('students')}
                 className="px-3 py-1.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-bold rounded-lg cursor-pointer flex items-center gap-1 shadow-sm transition-all"
               >
                 📥 Student Template
               </button>
-              <button 
+              <button
                 onClick={() => handleDownloadTemplate('allocations')}
                 className="px-3 py-1.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-bold rounded-lg cursor-pointer flex items-center gap-1 shadow-sm transition-all"
               >
@@ -3344,29 +3342,29 @@ function AdminDashboard() {
               </button>
               <label className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg cursor-pointer flex items-center gap-1 shadow-sm transition-all">
                 📁 Import Students
-                <input 
-                  type="file" 
-                  accept=".csv" 
-                  onChange={(e) => handleCSVImport('students', e)} 
-                  className="hidden" 
+                <input
+                  type="file"
+                  accept=".csv"
+                  onChange={(e) => handleCSVImport('students', e)}
+                  className="hidden"
                 />
               </label>
               <label className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg cursor-pointer flex items-center gap-1 shadow-sm transition-all">
                 📁 Import Allocations
-                <input 
-                  type="file" 
-                  accept=".csv" 
-                  onChange={(e) => handleCSVImport('allocations', e)} 
-                  className="hidden" 
+                <input
+                  type="file"
+                  accept=".csv"
+                  onChange={(e) => handleCSVImport('allocations', e)}
+                  className="hidden"
                 />
               </label>
-              <button 
+              <button
                 onClick={() => handleCSVExport('students')}
                 className="px-3 py-1.5 bg-[#B21B1C] hover:bg-[#8F1215] text-white text-xs font-bold rounded-lg cursor-pointer flex items-center gap-1 shadow-sm transition-all"
               >
                 📤 Export Students
               </button>
-              <button 
+              <button
                 onClick={() => handleCSVExport('allocations')}
                 className="px-3 py-1.5 bg-[#B21B1C] hover:bg-[#8F1215] text-white text-xs font-bold rounded-lg cursor-pointer flex items-center gap-1 shadow-sm transition-all"
               >
@@ -3374,7 +3372,7 @@ function AdminDashboard() {
               </button>
             </div>
           </div>
-          
+
           {/* Controls Bar */}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-6 gap-4">
             <div className="col-span-1 sm:col-span-2">
@@ -3463,7 +3461,7 @@ function AdminDashboard() {
                         <td className="py-4 px-6 font-bold">
                           <div>{s.name}</div>
                           {s.assignedFacultyId && (
-                  <div className="text-[10px] text-[#B21B1C] font-semibold mt-0.5">Assigned: {s.assignedFacultyId}</div>
+                            <div className="text-[10px] text-[#B21B1C] font-semibold mt-0.5">Assigned: {s.assignedFacultyId}</div>
                           )}
                         </td>
                         <td className="py-4 px-6 font-semibold">{s.company}</td>
@@ -3490,7 +3488,7 @@ function AdminDashboard() {
                             <Button variant="secondary" className="px-3 py-1 text-xs font-bold" onClick={() => fetchStudentDossier(s.studentId)}>
                               Folder
                             </Button>
-                            <Button 
+                            <Button
                               className="px-3 py-1 text-xs bg-[#B21B1C] hover:bg-[#8F1215] text-white font-bold"
                               onClick={() => {
                                 setSelectedStudentForAlloc({ studentId: s.studentId, name: s.name, rollNo: s.rollNo, assignedFacultyId: s.assignedFacultyId });
@@ -3609,17 +3607,17 @@ function AdminDashboard() {
       {/* 4.4 SPECIALISATIONS MANAGEMENT PANEL */}
       {activeTab === 'specialisations' && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 animate-in fade-in duration-150">
-          
+
           {/* List of Specs */}
           <div className="md:col-span-2 space-y-4">
             <h3 className="text-base font-black text-gray-900 border-b border-gray-100 pb-2 uppercase">Active Academic Specialisations</h3>
-            
+
             <div className="flex flex-wrap gap-2 justify-between items-center bg-gray-50 border border-gray-200 p-4 rounded-xl mb-4">
               <div>
                 <div className="text-xs font-black text-gray-700 uppercase">Bulk CSV Operations</div>
               </div>
               <div className="flex flex-wrap gap-2 items-center">
-                <button 
+                <button
                   onClick={() => handleDownloadTemplate('specialisations')}
                   className="px-2.5 py-1.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-bold rounded-lg cursor-pointer shadow-sm transition-all"
                 >
@@ -3627,14 +3625,14 @@ function AdminDashboard() {
                 </button>
                 <label className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg cursor-pointer shadow-sm transition-all">
                   📁 Import CSV
-                  <input 
-                    type="file" 
-                    accept=".csv" 
-                    onChange={(e) => handleCSVImport('specialisations', e)} 
-                    className="hidden" 
+                  <input
+                    type="file"
+                    accept=".csv"
+                    onChange={(e) => handleCSVImport('specialisations', e)}
+                    className="hidden"
                   />
                 </label>
-                <button 
+                <button
                   onClick={() => handleCSVExport('specialisations')}
                   className="px-2.5 py-1.5 bg-[#B21B1C] hover:bg-[#8F1215] text-white text-xs font-bold rounded-lg cursor-pointer shadow-sm transition-all"
                 >
@@ -3693,7 +3691,7 @@ function AdminDashboard() {
       {/* 4.5 TRAIL LOGS (AUDIT TRAIL) */}
       {activeTab === 'audit' && (
         <div className="space-y-6 animate-in fade-in duration-150">
-          
+
           <div className="flex items-center gap-4">
             <div className="flex-1">
               <Input
@@ -3801,7 +3799,7 @@ function AdminDashboard() {
               <p className="text-[10px] font-semibold text-gray-500 mt-0.5">Import or export faculty list using formatted templates</p>
             </div>
             <div className="flex flex-wrap gap-2 items-center">
-              <button 
+              <button
                 onClick={() => handleDownloadTemplate('faculty')}
                 className="px-3 py-1.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-bold rounded-lg cursor-pointer shadow-sm transition-all"
               >
@@ -3809,14 +3807,14 @@ function AdminDashboard() {
               </button>
               <label className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg cursor-pointer shadow-sm transition-all">
                 📁 Import Faculty CSV
-                <input 
-                  type="file" 
-                  accept=".csv" 
-                  onChange={(e) => handleCSVImport('faculty', e)} 
-                  className="hidden" 
+                <input
+                  type="file"
+                  accept=".csv"
+                  onChange={(e) => handleCSVImport('faculty', e)}
+                  className="hidden"
                 />
               </label>
-              <button 
+              <button
                 onClick={() => handleCSVExport('faculty')}
                 className="px-3 py-1.5 bg-[#B21B1C] hover:bg-[#8F1215] text-white text-xs font-bold rounded-lg cursor-pointer shadow-sm transition-all"
               >
@@ -3982,11 +3980,10 @@ function AdminDashboard() {
                           <td className="py-4 px-6 font-bold text-gray-900">{adm.displayName}</td>
                           <td className="py-4 px-6 font-semibold">{adm.email}</td>
                           <td className="py-4 px-6">
-                            <span className={`px-2.5 py-1 text-[10px] font-black rounded uppercase border ${
-                              adm.role === 'master_admin'
+                            <span className={`px-2.5 py-1 text-[10px] font-black rounded uppercase border ${adm.role === 'master_admin'
                                 ? 'bg-red-50 text-red-700 border-red-200'
                                 : 'bg-gray-50 text-gray-700 border-gray-200'
-                            }`}>
+                              }`}>
                               {adm.role === 'master_admin' ? 'Master Admin' : 'Admin'}
                             </span>
                           </td>
@@ -4021,7 +4018,7 @@ function AdminDashboard() {
               <h3 className="text-base font-black text-gray-900 uppercase">Student Dossier Folder</h3>
               <button onClick={() => setSelectedStudent(null)} className="text-gray-400 hover:text-gray-600 text-xl font-bold">×</button>
             </div>
-            
+
             <div className="p-6 overflow-y-auto space-y-6 flex-1 text-sm">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {[
@@ -4094,11 +4091,11 @@ function AdminDashboard() {
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div>
                               <strong>Task Details:</strong>
-                              <p className="mt-0.5 text-gray-700">{log.taskDetails}</p>
+                              <p className="mt-0.5 text-gray-700 whitespace-pre-wrap break-words">{log.taskDetails}</p>
                             </div>
                             <div>
                               <strong>Manager Remarks:</strong>
-                              <p className="mt-0.5 text-gray-700">{review?.reviewDetails}</p>
+                              <p className="mt-0.5 text-gray-700 whitespace-pre-wrap break-words">{review?.reviewDetails}</p>
                             </div>
                           </div>
                         </div>
@@ -4109,7 +4106,7 @@ function AdminDashboard() {
               </div>
 
             </div>
-            
+
             <div className="px-6 py-4 border-t border-gray-100 flex justify-end shrink-0">
               <Button variant="secondary" onClick={() => setSelectedStudent(null)}>
                 Close Dossier
@@ -4125,14 +4122,14 @@ function AdminDashboard() {
           <div className="bg-white max-w-md w-full max-h-[90vh] overflow-y-auto border border-gray-200 shadow-2xl rounded-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col">
             <div className="px-6 py-4 bg-gray-50 border-b border-gray-200 flex justify-between items-center">
               <h3 className="text-base font-black text-gray-900 uppercase">Allocate Faculty Reviewer</h3>
-              <button 
-                onClick={() => { setShowAllocationModal(false); setSelectedStudentForAlloc(null); setSelectedFacultyId(''); }} 
+              <button
+                onClick={() => { setShowAllocationModal(false); setSelectedStudentForAlloc(null); setSelectedFacultyId(''); }}
                 className="text-gray-400 hover:text-gray-600 text-xl font-bold"
               >
                 ×
               </button>
             </div>
-            
+
             <div className="p-6 space-y-4 text-sm">
               <div className="bg-red-50/50 border border-red-100 rounded-xl p-4 text-xs">
                 <div className="font-bold text-gray-700">Student: <span className="font-extrabold text-gray-900">{selectedStudentForAlloc.name}</span></div>
@@ -4161,16 +4158,16 @@ function AdminDashboard() {
                 </div>
               )}
             </div>
-            
+
             <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex justify-end gap-3">
-              <Button 
-                variant="secondary" 
+              <Button
+                variant="secondary"
                 onClick={() => { setShowAllocationModal(false); setSelectedStudentForAlloc(null); setSelectedFacultyId(''); }}
               >
                 Cancel
               </Button>
-              <Button 
-                onClick={handleAllocateFaculty} 
+              <Button
+                onClick={handleAllocateFaculty}
                 isLoading={isAllocatingFaculty}
                 disabled={!selectedFacultyId}
               >
@@ -4187,14 +4184,14 @@ function AdminDashboard() {
           <div className="bg-white max-w-md w-full max-h-[90vh] overflow-y-auto border border-gray-200 shadow-2xl rounded-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col">
             <div className="px-6 py-4 bg-gray-50 border-b border-gray-200 flex justify-between items-center">
               <h3 className="text-base font-black text-gray-900 uppercase">Onboard Academic Reviewer</h3>
-              <button 
-                onClick={() => { setShowAddFacultyModal(false); setNewFaculty({ name: '', email: '', phone: '', specialisation: '' }); }} 
+              <button
+                onClick={() => { setShowAddFacultyModal(false); setNewFaculty({ name: '', email: '', phone: '', specialisation: '' }); }}
                 className="text-gray-400 hover:text-gray-600 text-xl font-bold"
               >
                 ×
               </button>
             </div>
-            
+
             <div className="p-6 space-y-4 text-sm">
               <Input
                 label="Full Name"
@@ -4231,16 +4228,16 @@ function AdminDashboard() {
                 </select>
               </div>
             </div>
-            
+
             <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex justify-end gap-3">
-              <Button 
-                variant="secondary" 
+              <Button
+                variant="secondary"
                 onClick={() => { setShowAddFacultyModal(false); setNewFaculty({ name: '', email: '', phone: '', specialisation: '' }); }}
               >
                 Cancel
               </Button>
-              <Button 
-                onClick={handleAddFaculty} 
+              <Button
+                onClick={handleAddFaculty}
                 isLoading={isAddingFaculty}
               >
                 Onboard Faculty
@@ -4256,14 +4253,14 @@ function AdminDashboard() {
           <div className="bg-white max-w-md w-full max-h-[90vh] overflow-y-auto border border-gray-200 shadow-2xl rounded-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col">
             <div className="px-6 py-4 bg-gray-50 border-b border-gray-200 flex justify-between items-center">
               <h3 className="text-base font-black text-gray-900 uppercase">Create Administrator Credentials</h3>
-              <button 
-                onClick={() => { setShowAddAdminModal(false); setNewAdmin({ displayName: '', email: '', password: '', role: 'admin' }); }} 
+              <button
+                onClick={() => { setShowAddAdminModal(false); setNewAdmin({ displayName: '', email: '', password: '', role: 'admin' }); }}
                 className="text-gray-400 hover:text-gray-600 text-xl font-bold"
               >
                 ×
               </button>
             </div>
-            
+
             <div className="p-6 space-y-4 text-sm">
               <Input
                 label="Display Name / Office Name"
@@ -4299,16 +4296,16 @@ function AdminDashboard() {
                 </select>
               </div>
             </div>
-            
+
             <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex justify-end gap-3">
-              <Button 
-                variant="secondary" 
+              <Button
+                variant="secondary"
                 onClick={() => { setShowAddAdminModal(false); setNewAdmin({ displayName: '', email: '', password: '', role: 'admin' }); }}
               >
                 Cancel
               </Button>
-              <Button 
-                onClick={handleAddAdmin} 
+              <Button
+                onClick={handleAddAdmin}
                 isLoading={isAddingAdmin}
               >
                 Create Administrator
