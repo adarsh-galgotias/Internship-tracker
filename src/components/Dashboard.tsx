@@ -2584,11 +2584,11 @@ function ManagerDashboard() {
                             <div className="space-y-3 mt-2 text-xs leading-relaxed text-gray-600 border-t border-gray-100/50 pt-2">
                               <div>
                                 <strong className="text-gray-800 uppercase text-[9px] block mb-1">Task log:</strong>
-                                <div className="max-h-24 overflow-y-auto pr-1 whitespace-pre-wrap break-words text-gray-700 bg-white/50 p-1.5 rounded border border-gray-100/50">{slot.task.taskDetails}</div>
+                                <div className="whitespace-pre-wrap break-words text-gray-700 bg-white/50 p-1.5 rounded border border-gray-100/50">{slot.task.taskDetails}</div>
                               </div>
                               <div>
                                 <strong className="text-gray-800 uppercase text-[9px] block mb-1">Performance review:</strong>
-                                <div className="max-h-24 overflow-y-auto pr-1 whitespace-pre-wrap break-words text-gray-700 bg-white/50 p-1.5 rounded border border-gray-100/50">{slot.review?.reviewDetails}</div>
+                                <div className="whitespace-pre-wrap break-words text-gray-700 bg-white/50 p-1.5 rounded border border-gray-100/50">{slot.review?.reviewDetails}</div>
                               </div>
                             </div>
                           ) : (
